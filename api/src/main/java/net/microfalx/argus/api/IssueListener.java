@@ -10,12 +10,16 @@ public interface IssueListener {
      *
      * @param issue the issue
      */
-    void onIssue(Issue issue);
+    default void onIssue(Issue issue) {
+        // do nothing by default
+    }
 
     /**
      * Invoked when an alert is reported.
      *
      * @param alert the alert
      */
-    void onAlert(Alert alert);
+    default void onAlert(Alert alert) {
+        // do nothing by default
+    }
 }

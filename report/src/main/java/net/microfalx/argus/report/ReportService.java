@@ -5,7 +5,10 @@ import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.io.outputstream.ZipOutputStream;
 import net.lingala.zip4j.model.ZipParameters;
-import net.microfalx.argus.api.*;
+import net.microfalx.argus.api.Issue;
+import net.microfalx.argus.api.IssueListener;
+import net.microfalx.argus.api.LoggerEvent;
+import net.microfalx.argus.api.LoggerListener;
 import net.microfalx.argus.core.AbstractService;
 import net.microfalx.argus.diagnostics.Diagnostics;
 import net.microfalx.argus.diagnostics.DiagnosticsService;
@@ -804,11 +807,6 @@ public class ReportService extends AbstractService implements Initializable {
         @Override
         public void onIssue(Issue issue) {
             getReportService().register(issue);
-        }
-
-        @Override
-        public void onAlert(Alert alert) {
-
         }
 
         private ReportService getReportService() {

@@ -26,11 +26,11 @@ import static net.microfalx.lang.TextUtils.abbreviateMiddle;
 @Getter
 @ToString
 @Slf4j
-public class Issue implements Identifiable<String>, Nameable, Descriptable, Cloneable {
+public class Issue implements Identifiable<String>, Nameable, Descriptable, Timestampable<LocalDateTime>, Cloneable {
 
     private String id;
-    private final String name;
-    private final Type type;
+    private String name;
+    private Type type;
     private String module = "-";
     private String description;
     private LocalDateTime firstDetectedAt = LocalDateTime.now();
@@ -40,6 +40,7 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
     private Severity severity = Severity.MEDIUM;
     private Class<?> throwableClass;
     private boolean failed;
+    private boolean acknowledged;
 
     public static Issue create(Type type, String name) {
         return new Issue(type, name);
@@ -49,11 +50,28 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
         return new Issue(type, abbreviateMiddle(String.join(" : ", names), 60));
     }
 
+    /**
+     * Used by serialization (stores).
+     */
+    @SuppressWarnings("unused")
+    private Issue() {
+    }
+
     private Issue(Type type, String name) {
         requireNotEmpty(type);
         this.type = type;
         this.name = defaultIfEmpty(name, NA_STRING);
         updateId();
+    }
+
+    @Override
+    public LocalDateTime getCreatedAt() {
+        return firstDetectedAt;
+    }
+
+    @Override
+    public LocalDateTime getModifiedAt() {
+        return lastDetectedAt;
     }
 
     /**
@@ -201,6 +219,24 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
     }
 
     /**
+     * Changes the acknowledgement state of this issue.
+     *
+     * @param acknowledged {@code true} if the issue was acknowledged, {@code false} otherwise
+     * @return a new instance with the updated acknowledgement state
+     */
+    public Issue withAcknowledged(boolean acknowledged) {
+        try {
+            Issue copy = copy();
+            copy.acknowledged = acknowledged;
+            return copy;
+        } catch (Exception e) {
+            logError(e, "Failed to change issue acknowledgement");
+            this.failed = true;
+            return this;
+        }
+    }
+
+    /**
      * Adds an attribute to this issue.
      *
      * @param name  the name of the attribute
@@ -233,6 +269,8 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
 
     /**
      * Merges this issue with another one.
+     * <p>
+     * A merged issue is a new occurrence of the problem, so it is no longer acknowledged.
      *
      * @param other the other issue
      * @return a new instance representing the merged issue
@@ -249,6 +287,7 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
             }
             copy.occurrences = copy.occurrences + other.occurrences;
             copy.attributes = merge(copy.attributes, other.attributes);
+            copy.acknowledged = false;
             return copy;
         } catch (Exception e) {
             logError(e, "Failed to merge issue {}", other.getName());
@@ -297,7 +336,9 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Clon
 
     private Issue copy() {
         try {
-            return (Issue) clone();
+            Issue copy = (Issue) clone();
+            copy.attributes = new HashMap<>(attributes != null ? attributes : emptyMap());
+            return copy;
         } catch (CloneNotSupportedException e) {
             return ExceptionUtils.rethrowExceptionAndReturn(e);
         }

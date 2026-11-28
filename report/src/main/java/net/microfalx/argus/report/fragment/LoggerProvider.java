@@ -1,6 +1,7 @@
 package net.microfalx.argus.report.fragment;
 
 import net.microfalx.argus.api.Alert;
+import net.microfalx.argus.api.IssueService;
 import net.microfalx.argus.api.LoggerService;
 import net.microfalx.argus.report.*;
 import net.microfalx.metrics.Series;
@@ -83,7 +84,7 @@ public class LoggerProvider extends AbstractFragmentProvider {
 
     private Collection<Alert> doGetAlerts() {
         Report report = Report.current();
-        return LoggerService.getInstance().getAlerts(report.getStartTime().toLocalDateTime(),
+        return IssueService.getInstance().getAlerts(report.getStartTime().toLocalDateTime(),
                 report.getEndTime().toLocalDateTime());
     }
 

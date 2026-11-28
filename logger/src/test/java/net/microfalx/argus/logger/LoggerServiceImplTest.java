@@ -1,20 +1,13 @@
 package net.microfalx.argus.logger;
 
-import net.microfalx.argus.api.Alert;
-import net.microfalx.argus.api.LoggerEvent;
-import net.microfalx.argus.api.LoggerListener;
-import net.microfalx.argus.api.LoggerService;
+import net.microfalx.argus.api.*;
 import net.microfalx.lang.Initializable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class LoggerServiceImplTest {
 
@@ -34,14 +27,14 @@ class LoggerServiceImplTest {
 
     @Test
     void initialize() {
-        assertNotNull(loggerService.getAlerts());
+        assertNotNull(IssueService.getInstance().getActiveAlerts());
         assertNotNull(loggerService.getListeners());
     }
 
     @Test
     void register() {
         loggerService.register();
-        assertNotNull(loggerService.getAlerts());
+        assertNotNull(IssueService.getInstance().getActiveAlerts());
         assertNotNull(loggerService.getListeners());
     }
 
@@ -74,7 +67,7 @@ class LoggerServiceImplTest {
         String id = "info-" + System.nanoTime();
         loggerService.onEvent(createEvent(id, LoggerEvent.Level.INFO));
 
-        assertNull(loggerService.getAlert(id));
+        assertNull(IssueService.getInstance().getAlert(id));
     }
 
     @Test
@@ -82,7 +75,7 @@ class LoggerServiceImplTest {
         String id = "warn-" + System.nanoTime();
         loggerService.onEvent(createEvent(id, LoggerEvent.Level.WARN));
 
-        Alert alert = loggerService.getAlert(id);
+        Alert alert = IssueService.getInstance().getAlert(id);
         assertNotNull(alert);
         assertEquals(id, alert.getId());
         assertFalse(alert.isAcknowledged());
@@ -100,7 +93,7 @@ class LoggerServiceImplTest {
         long count = loggerService.acknowledge();
 
         assertTrue(count >= 4);
-        Alert alert = loggerService.getAlert(id);
+        Alert alert = IssueService.getInstance().getAlert(id);
         assertNotNull(alert);
         assertTrue(alert.isAcknowledged());
         assertEquals(0, alert.getPendingEventCount());
@@ -117,7 +110,7 @@ class LoggerServiceImplTest {
         long count = loggerService.clear();
 
         assertTrue(count >= 6);
-        assertTrue(loggerService.getAlerts().isEmpty());
+        assertTrue(IssueService.getInstance().getActiveAlerts().isEmpty());
     }
 
     private LoggerEvent createEvent(String correlationId, LoggerEvent.Level level) {

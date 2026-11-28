@@ -19,7 +19,6 @@ public class LoggerUtils {
     static Metrics METRICS_ALERT_STORE_FAILURE = METRICS.withGroup("Alert Failure");
 
     public static final String LOGGER_STORE = "logger";
-    public static final String ALERT_STORE = "alert";
 
     /**
      * Returns the Logback context.

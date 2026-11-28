@@ -11,7 +11,6 @@ import net.microfalx.metrics.statistics.CounterStatisticalSummary;
 import net.microfalx.resource.Resource;
 import net.microfalx.service.api.Logger;
 import net.microfalx.service.api.Service;
-import net.microfalx.store.api.Query;
 import net.microfalx.store.api.Store;
 import net.microfalx.store.api.StoreService;
 import net.microfalx.threadpool.ThreadPool;
@@ -21,11 +20,12 @@ import java.io.File;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static net.microfalx.argus.logger.LoggerHealthContributor.*;
 import static net.microfalx.argus.logger.LoggerUtils.*;
@@ -44,12 +44,10 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     @SizeOf private LoggerSettings settings = new LoggerSettings();
 
     @SizeOf private final LoggerManager loggerManager = new LoggerManager(this);
-    private final Map<String, Alert> alerts = new ConcurrentHashMap<>();
     private final Queue<LoggerEvent> lastLoggerEvents = new ArrayBlockingQueue<>(100);
     private final Collection<Appender> appenders = new CopyOnWriteArrayList<>();
 
     private Store<LoggerEvent, Long> store;
-    private Store<Alert, String> alertStore;
 
     private int warningsStartup;
     private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(Duration.ofMinutes(5), Duration.ofHours(24));
@@ -122,20 +120,6 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     }
 
     @Override
-    public Collection<Alert> getAlerts() {
-        return immutableCollection(alerts.values());
-    }
-
-    public Collection<Alert> getAlerts(LocalDateTime start, LocalDateTime end) {
-        return alertStore.list(Query.<Alert>builder().start(start).end(end).build());
-    }
-
-    public Alert getAlert(String id) {
-        requireNonNull(id);
-        return alertStore.find(id);
-    }
-
-    @Override
     public Collection<LoggerEvent> getLoggerEvents() {
         return immutableCollection(lastLoggerEvents);
     }
@@ -201,35 +185,22 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         }
     }
 
-    /**
-     * Clears all alerts.
-     */
+    @Override
     public long clear() {
-        long count = alertStore.clear();
+        long count = IssueService.getInstance().clearAlerts();
         for (LoggerListener listener : listeners) {
             count += listener.clear();
         }
-        alerts.clear();
         return count;
     }
 
-    /**
-     * Acknowledge pending alerts.
-     */
+    @Override
     public long acknowledge() {
-        final AtomicLong count = new AtomicLong(0);
-        Query<Alert> query = Query.<Alert>builder().start(LocalDateTime.now().minusDays(7)).build();
-        alertStore.update(query, event -> {
-            event.setAcknowledged(true);
-            event.setPendingEventCount(0);
-            count.incrementAndGet();
-            return true;
-        });
+        long count = IssueService.getInstance().acknowledgeAlerts();
         for (LoggerListener listener : listeners) {
-            count.addAndGet(listener.acknowledge());
+            count += listener.acknowledge();
         }
-        alerts.clear();
-        return count.get();
+        return count;
     }
 
     @Override
@@ -280,12 +251,9 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     private void initializeStores() {
         Store.Options options = Store.Options.create(LoggerUtils.LOGGER_STORE, "Logger");
         store = StoreService.getInstance().register(options);
-        options = Store.Options.create(LoggerUtils.ALERT_STORE, "Alert");
-        alertStore = StoreService.getInstance().register(options);
     }
 
     private void initializeTasks() {
-        getThreadPool().submit(new AcknowledgeAlertsTask());
         getThreadPool().submit(new ArchiveLogsTask());
     }
 
@@ -360,27 +328,14 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     }
 
     private void processAlertEvent(LoggerEvent event) {
+        // filter here too, to avoid the service lookup for the (many) low severity events
         if (event.getLevel().isLowerSeverity(LoggerEvent.Level.WARN)) return;
-        Alert alert = getAlert(event);
-        alert.update(event);
-        storeAlert(alert);
-    }
-
-    private void storeAlert(Alert event) {
         try {
-            alertStore.add(event);
+            IssueService.getInstance().register(event);
         } catch (Throwable e) {
-            LOGGER.debug("Failed to store alert event '{}' to internal storage", event);
+            LOGGER.debug("Failed to register alert event '{}'", event);
             LoggerUtils.METRICS_ALERT_STORE_FAILURE.increment(getRootCauseName(e));
         }
-    }
-
-    private Alert getAlert(LoggerEvent event) {
-        return alerts.computeIfAbsent(event.getCorrelationId(), s -> {
-            Alert alert = alertStore.find(s);
-            if (alert == null) alert = Alert.builder().id(s).build();
-            return alert;
-        });
     }
 
     private void initConfiguration() {
@@ -423,14 +378,6 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         @Override
         public void run() {
             if (!lazy) resumeLazy();
-        }
-    }
-
-    class AcknowledgeAlertsTask implements Runnable {
-
-        @Override
-        public void run() {
-            acknowledge();
         }
     }
 
