@@ -104,6 +104,68 @@
   padding-right: 0.5rem;
 }
 
+/* Applications list: "Issues: n  Alerts: m" pending counts (argus-spring-actuator "issues"/"alerts"
+   health indicators), placed before the logs badge on instance rows and before the Health badge on
+   the service title (where it is a sum over the instances). Each count links to the matching tab. */
+.argus-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.argus-pending-badge--inline {
+  margin-left: 0.75rem;
+}
+
+/* On the service title the first badge takes the flush-right spot... */
+.argus-pending-badge--title {
+  margin-left: auto;
+}
+
+/* ...and the Health badge follows it instead of claiming free space of its own. */
+.argus-pending-badge--title + .argus-health-badge--title {
+  margin-left: 0.75rem;
+}
+
+.argus-pending-label {
+  opacity: 0.7;
+}
+
+.argus-pending-pill + .argus-pending-label {
+  margin-left: 0.5em;
+}
+
+.argus-pending-pill {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.05em 0.55em;
+  border-radius: 999px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.argus-pending-pill.argus-pending-critical { background-color: var(--color-red-400); color: #fff; }
+.argus-pending-pill.argus-pending-high     { background-color: #f97316; color: #fff; }
+.argus-pending-pill.argus-pending-medium   { background-color: var(--color-yellow-500); color: #1a1a1a; }
+.argus-pending-pill.argus-pending-low      { background-color: #93c5fd; color: #1a1a1a; }
+.argus-pending-pill.argus-pending-notice   { background-color: #e5e7eb; color: #1a1a1a; }
+
+.argus-pending-pill--link {
+  cursor: pointer;
+}
+
+.argus-pending-pill--link:hover,
+.argus-pending-pill--link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+  text-decoration: underline;
+}
+
 /* Applications list: "Health" report action button on each instance row. */
 .argus-health-button {
   white-space: nowrap;

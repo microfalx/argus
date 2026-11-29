@@ -2,7 +2,9 @@
  * Spring Boot Admin UI extension: overlays a Health pill onto the Wallboard hexagons and
  * onto the Applications list (service-level aggregate in the group title, per-instance value
  * next to each instance row), plus a "Health" action on each instance row that opens a dialog
- * with the instance health report (full report and worst items). Loaded automatically by SBA
+ * with the instance health report (full report and worst items). The Applications list also shows
+ * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
+ * "Issues"/"Alerts" instance tabs registered by argus-issues.js. Loaded automatically by SBA
  * because it lives under META-INF/spring-boot-admin-server-ui/extensions/ (see UiExtensionsScanner).
  *
  * Both views are Vue-rendered components we do not own, so instead of replacing them we
@@ -121,18 +123,242 @@
     return typeof path === 'string' && path.length > 0 && !!base;
   }
 
-  // Opens the instance's "Health Report" tab (registered by argus-health-report.js) through
-  // SBA's own Vue router, so it is an in-app navigation; Vue 3 exposes the app on its mount
-  // element. Falls back to a regular page load, relative to SBA's <base href>.
-  function showReportView(instanceId) {
+  // Opens an instance tab (e.g. "Health Report" registered by argus-health-report.js, or
+  // "Issues"/"Alerts" registered by argus-issues.js) through SBA's own Vue router, so it is an
+  // in-app navigation; Vue 3 exposes the app on its mount element. Falls back to a regular page
+  // load, relative to SBA's <base href>.
+  function showInstanceView(view, instanceId) {
     var root = document.querySelector('#app');
     var app = root && root.__vue_app__;
     var router = app && app.config.globalProperties.$router;
     if (router) {
-      router.push({ name: 'instances/health-report', params: { instanceId: instanceId } });
+      router.push({ name: 'instances/' + view, params: { instanceId: instanceId } });
     } else {
-      location.assign(new URL('instances/' + encodeURIComponent(instanceId) + '/health-report', document.baseURI));
+      location.assign(new URL('instances/' + encodeURIComponent(instanceId) + '/' + view, document.baseURI));
     }
+  }
+
+  function showReportView(instanceId) {
+    showInstanceView('health-report', instanceId);
+  }
+
+  // Makes an element behave as a link (click / Enter) without triggering the click behavior of
+  // the service title or the instance row it sits in.
+  function makeLink(element, onOpen) {
+    element.setAttribute('role', 'link');
+    element.tabIndex = 0;
+    var open = function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpen();
+    };
+    element.addEventListener('click', open);
+    element.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') open(event);
+    });
+  }
+
+  // Pending issues/alerts, published by the "issues"/"alerts" health indicators of
+  // argus-spring-actuator (IssuesHealthIndicator / AlertsHealthIndicator), each linking to the
+  // matching instance tab registered by argus-issues.js.
+  var PENDING_TYPES = [
+    { key: 'issues', label: 'Issues', view: 'argus-issues', itemText: function (item) { return item.name; } },
+    { key: 'alerts', label: 'Alerts', view: 'argus-alerts', itemText: function (item) { return item.message; } },
+  ];
+
+  var SEVERITY_RANK = { NOTICE: 0, INFO: 0, LOW: 1, WARN: 2, MEDIUM: 2, HIGH: 3, ERROR: 4, CRITICAL: 4 };
+  var MAX_TOOLTIP_ITEMS = 5;
+
+  function severityRank(severity) {
+    return Object.prototype.hasOwnProperty.call(SEVERITY_RANK, severity) ? SEVERITY_RANK[severity] : -1;
+  }
+
+  function pendingSeverityClass(severity) {
+    switch (severityRank(severity)) {
+      case 4:
+        return 'argus-pending-critical';
+      case 3:
+        return 'argus-pending-high';
+      case 2:
+        return 'argus-pending-medium';
+      case 1:
+        return 'argus-pending-low';
+      default:
+        return 'argus-pending-notice';
+    }
+  }
+
+  function instanceName(instance) {
+    return (instance.registration && instance.registration.serviceUrl) || instance.id;
+  }
+
+  function instanceHasEndpoint(instance, id) {
+    if (typeof instance.hasEndpoint === 'function') return instance.hasEndpoint(id);
+    return (instance.endpoints || []).some(function (endpoint) {
+      return endpoint && endpoint.id === id;
+    });
+  }
+
+  // SBA only replaces an instance's statusInfo when the overall status (UP/DOWN/...) changes -
+  // Instance.withStatusInfo() ignores detail-only changes - so statusInfo.details would keep showing
+  // the counts from the last status flip (e.g. still 3 issues after one was acknowledged). While the
+  // Applications list is shown, the health of each instance is therefore fetched directly through
+  // SBA's instance proxy every HEALTH_REFRESH_MS; statusInfo.details remains the fallback.
+  var HEALTH_REFRESH_MS = 10000;
+  var freshHealth = {};
+  var healthInFlight = {};
+
+  function refreshHealth(applications) {
+    var now = Date.now();
+    applications.forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        var id = instance.id;
+        if (healthInFlight[id]) return;
+        if (freshHealth[id] && now - freshHealth[id].at < HEALTH_REFRESH_MS) return;
+        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
+        if (!instanceHasEndpoint(instance, 'health')) return;
+        healthInFlight[id] = true;
+        fetch(new URL('instances/' + encodeURIComponent(id) + '/actuator/health', document.baseURI), {
+          headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
+        })
+          .then(function (response) {
+            // DOWN/OUT_OF_SERVICE answer with 503 but still carry the components when details are shown.
+            return response.ok || response.status === 503 ? response.json() : null;
+          })
+          .then(function (health) {
+            freshHealth[id] = { at: Date.now(), components: (health && health.components) || null };
+          })
+          .catch(function () {
+            freshHealth[id] = { at: Date.now(), components: null };
+          })
+          .finally(function () {
+            delete healthInFlight[id];
+            scheduleApply();
+          });
+      });
+    });
+  }
+
+  function healthComponents(instance) {
+    var fresh = instance && freshHealth[instance.id];
+    if (fresh && fresh.components) return fresh.components;
+    return instance && instance.statusInfo && instance.statusInfo.details;
+  }
+
+  // Set by install(): re-applies the badges on the next animation frame.
+  var scheduleApply = function () {};
+
+  // Count/severity of one type for one instance; null when absent or zero.
+  function extractPending(instance, type) {
+    var details = healthComponents(instance);
+    var indicator = details && details[type.key] && details[type.key].details;
+    var count = indicator && indicator.count;
+    if (typeof count !== 'number' || count <= 0) return null;
+    var items = Array.isArray(indicator.items) ? indicator.items : [];
+    var lines = items.slice(0, MAX_TOOLTIP_ITEMS).map(function (item) {
+      return '• ' + (item.severity ? '[' + item.severity + '] ' : '') + (type.itemText(item) || '-');
+    });
+    if (count > lines.length && lines.length > 0) lines.push('… and ' + (count - lines.length) + ' more');
+    return {
+      count: count,
+      severity: typeof indicator.severity === 'string' ? indicator.severity : null,
+      tooltip: lines.join('\n'),
+      instanceId: instanceHasEndpoint(instance, type.key) ? instance.id : null,
+    };
+  }
+
+  // Sum across the instances of a service; the link (and the color) goes to the instance with the
+  // most severe entries, then the most entries.
+  function aggregatePending(instances, type) {
+    var total = 0;
+    var worst = null;
+    var worstInstance = null;
+    var lines = [];
+    instances.forEach(function (instance) {
+      var pending = extractPending(instance, type);
+      if (!pending) return;
+      total += pending.count;
+      lines.push(instanceName(instance) + ': ' + pending.count);
+      var better =
+        worst === null ||
+        severityRank(pending.severity) > severityRank(worst.severity) ||
+        (severityRank(pending.severity) === severityRank(worst.severity) && pending.count > worst.count);
+      if (better) {
+        worst = pending;
+        worstInstance = instance;
+      }
+    });
+    if (worst === null) return null;
+    if (lines.length === 1) {
+      return worst;
+    }
+    return {
+      count: total,
+      severity: worst.severity,
+      tooltip: lines.join('\n') + '\n\nOpens: ' + instanceName(worstInstance),
+      instanceId: worst.instanceId,
+    };
+  }
+
+  function pendingSignature(pendingByType) {
+    return PENDING_TYPES.map(function (type) {
+      var pending = pendingByType[type.key];
+      return pending ? pending.count + ':' + pending.severity + ':' + pending.instanceId + ':' + pending.tooltip : '-';
+    }).join('|');
+  }
+
+  function buildPendingBadge(pendingByType, variant) {
+    var badge = document.createElement('p');
+    badge.className = 'argus-pending-badge argus-pending-badge--' + variant + ' is-muted';
+    PENDING_TYPES.forEach(function (type) {
+      var pending = pendingByType[type.key];
+      if (!pending) return;
+      var label = document.createElement('span');
+      label.className = 'argus-pending-label';
+      label.textContent = type.label + ':';
+      badge.appendChild(label);
+
+      var pill = document.createElement('span');
+      pill.className = 'argus-pending-pill ' + pendingSeverityClass(pending.severity);
+      pill.textContent = String(pending.count);
+      pill.title = type.label + (pending.tooltip ? '\n' + pending.tooltip : '');
+      if (pending.instanceId) {
+        pill.classList.add('argus-pending-pill--link');
+        makeLink(pill, function () {
+          showInstanceView(type.view, pending.instanceId);
+        });
+      }
+      badge.appendChild(pill);
+    });
+    return badge;
+  }
+
+  // "Issues: n  Alerts: m" (only the types with pending entries); removed when there are none.
+  function upsertPendingBadge(existing, pendingByType, variant, insertNew) {
+    var present = PENDING_TYPES.some(function (type) {
+      return !!pendingByType[type.key];
+    });
+    if (!present) {
+      if (existing) existing.remove();
+      return;
+    }
+    var sig = pendingSignature(pendingByType);
+    if (existing && existing.dataset.sig === sig) return;
+    var badge = buildPendingBadge(pendingByType, variant);
+    badge.dataset.sig = sig;
+    if (existing) {
+      existing.replaceWith(badge);
+    } else {
+      insertNew(badge);
+    }
+  }
+
+  function pendingOf(instances, aggregate) {
+    var result = {};
+    PENDING_TYPES.forEach(function (type) {
+      result[type.key] = aggregate ? aggregatePending(instances, type) : extractPending(instances[0], type);
+    });
+    return result;
   }
 
   function format(value) {
@@ -168,17 +394,8 @@
     // service, its lowest-scoring instance.
     if (variant !== 'wallboard' && stats.reportInstanceId) {
       pill.classList.add('argus-health-pill--link');
-      pill.setAttribute('role', 'link');
-      pill.tabIndex = 0;
-      var open = function (event) {
-        // Both the service title and the instance row have their own click behavior.
-        event.preventDefault();
-        event.stopPropagation();
+      makeLink(pill, function () {
         showReportView(stats.reportInstanceId);
-      };
-      pill.addEventListener('click', open);
-      pill.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') open(event);
       });
     }
     badge.appendChild(pill);
@@ -226,7 +443,8 @@
     badge.appendChild(value);
   }
 
-  // "Warnings: a/b/c/d  Errors: a/b/c/d" on an instance row, placed before its Health badge.
+  // "Warnings: a/b/c/d  Errors: a/b/c/d" on an instance row, placed after its pending
+  // Issues/Alerts badge (if any) and before its Health badge.
   function upsertLogsBadge(info, logs) {
     var existing = info.parentNode.querySelector(':scope > .argus-logs-badge');
     if (!logs) {
@@ -246,7 +464,8 @@
     if (existing) {
       existing.replaceWith(badge);
     } else {
-      info.insertAdjacentElement('afterend', badge);
+      var pendingBadge = info.parentNode.querySelector(':scope > .argus-pending-badge');
+      (pendingBadge || info).insertAdjacentElement('afterend', badge);
     }
   }
 
@@ -483,12 +702,17 @@
   function applyApplicationsBadges(applications) {
     if (location.pathname.indexOf('applications') === -1) return;
 
+    refreshHealth(applications);
     var statsByName = collectStats(applications);
     var statsByInstanceId = {};
     var hasReportByInstanceId = {};
     var logsByInstanceId = {};
+    var pendingByName = {};
+    var pendingByInstanceId = {};
     applications.forEach(function (application) {
+      pendingByName[application.name] = pendingOf(application.instances || [], true);
       (application.instances || []).forEach(function (instance) {
+        pendingByInstanceId[instance.id] = pendingOf([instance], false);
         if (extractReportHtml(instance) !== null) hasReportByInstanceId[instance.id] = true;
         logsByInstanceId[instance.id] = extractLogs(instance);
         var score = extractScore(instance);
@@ -514,6 +738,17 @@
       var panel = button.closest('[id]');
       if (!panel || !panel.id) return;
 
+      // Order within the title: pending Issues/Alerts (sum over instances), then Health.
+      upsertPendingBadge(
+        button.querySelector(':scope > .argus-pending-badge'),
+        pendingByName[panel.id] || {},
+        'title',
+        function (badge) {
+          var healthBadge = button.querySelector(':scope > .argus-health-badge');
+          button.insertBefore(badge, healthBadge);
+        },
+      );
+
       upsertBadge(button.querySelector('.argus-health-badge'), statsByName[panel.id], 'title', function (badge) {
         button.appendChild(badge);
       });
@@ -529,15 +764,26 @@
       var info = li.querySelector('.instance-item-information');
       if (!info) return;
 
-      // Order after the instance info: logs badge, then Health badge.
+      // Order after the instance info: pending Issues/Alerts badge, logs badge, then Health badge.
+      upsertPendingBadge(
+        info.parentNode.querySelector(':scope > .argus-pending-badge'),
+        pendingByInstanceId[instanceId] || {},
+        'inline',
+        function (badge) {
+          info.insertAdjacentElement('afterend', badge);
+        },
+      );
+
       upsertLogsBadge(info, logsByInstanceId[instanceId] || null);
 
       var stats = statsByInstanceId[instanceId] || null;
       var existing = info.parentNode.querySelector(':scope > .argus-health-badge');
 
       upsertBadge(existing, stats, 'inline', function (badge) {
-        var logsBadge = info.parentNode.querySelector(':scope > .argus-logs-badge');
-        (logsBadge || info).insertAdjacentElement('afterend', badge);
+        var previous =
+          info.parentNode.querySelector(':scope > .argus-logs-badge') ||
+          info.parentNode.querySelector(':scope > .argus-pending-badge');
+        (previous || info).insertAdjacentElement('afterend', badge);
       });
     });
   }
@@ -575,6 +821,11 @@
     }
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+
+    // Fresh health fetches (see refreshHealth) complete asynchronously and re-apply through this;
+    // the timer keeps polling while the page is otherwise idle.
+    scheduleApply = schedule;
+    setInterval(schedule, HEALTH_REFRESH_MS);
 
     schedule();
   }

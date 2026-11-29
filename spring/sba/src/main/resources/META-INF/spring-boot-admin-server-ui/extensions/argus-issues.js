@@ -1,0 +1,287 @@
+/*
+ * Spring Boot Admin UI extension: adds two tabs to the instance details page (Insights group, right after
+ * "Health Report"):
+ *
+ *   "Issues" (route instances/argus-issues) - active Argus issues
+ *   "Alerts" (route instances/argus-alerts) - pending Argus alerts
+ *
+ * each with commands to acknowledge one entry or all of them. The Applications list links to these tabs
+ * from its pending Issues/Alerts counts (see argus-wallboard-score.js), so keep the route names in sync.
+ *
+ * Data comes from the "issues" and "alerts" actuator endpoints exposed by argus-spring-actuator
+ * (IssuesEndpoint / AlertsEndpoint), called through SBA's own instance proxy (instance.axios, whose base
+ * URL is "instances/{id}") - the same way SBA's built-in tabs call actuator endpoints, so the browser
+ * never needs direct access to the monitored application:
+ *
+ *   GET  actuator/{issues|alerts}        list             POST actuator/{issues|alerts}        acknowledge all
+ *   GET  actuator/{issues|alerts}/{id}   one entry        POST actuator/{issues|alerts}/{id}   acknowledge one
+ *
+ * The "issues" and "alerts" health indicators carry the same information (summarized) in the health
+ * details, which SBA polls anyway; after an acknowledgement the tab reloads its list right away, while
+ * the health status (and the counts in the Applications list) catch up on SBA's next status poll.
+ */
+(function () {
+  'use strict';
+
+  var REFRESH_INTERVAL = 10000;
+  var JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } };
+
+  function hasEndpoint(instance, id) {
+    if (!instance) return false;
+    if (typeof instance.hasEndpoint === 'function') return instance.hasEndpoint(id);
+    var endpoints = instance.endpoints || [];
+    return endpoints.some(function (endpoint) {
+      return endpoint && endpoint.id === id;
+    });
+  }
+
+  function severityClass(severity) {
+    switch (severity) {
+      case 'CRITICAL':
+      case 'ERROR':
+        return 'argus-sev-critical';
+      case 'HIGH':
+        return 'argus-sev-high';
+      case 'MEDIUM':
+      case 'WARN':
+        return 'argus-sev-medium';
+      case 'LOW':
+        return 'argus-sev-low';
+      default:
+        return 'argus-sev-notice';
+    }
+  }
+
+  function label(value) {
+    if (typeof value !== 'string' || value.length === 0) return '-';
+    return value
+      .toLowerCase()
+      .split('_')
+      .map(function (word) {
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join(' ');
+  }
+
+  function errorMessage(error) {
+    var response = error && error.response;
+    if (response && response.data && response.data.message) return response.data.message;
+    if (response && response.status) return 'Request failed with status ' + response.status;
+    return (error && error.message) || String(error);
+  }
+
+  function badge(h, severity) {
+    return h('span', { class: 'argus-badge ' + severityClass(severity) }, label(severity));
+  }
+
+  // Per-type configuration: endpoint, titles and how one entry is rendered as a table row.
+  var TYPES = {
+    issues: {
+      endpoint: 'issues',
+      title: 'Issues',
+      singular: 'issue',
+      empty: 'No active issues',
+      headers: ['Severity', 'Type', 'Module', 'Issue', 'Occurrences', 'Last Detected', ''],
+      cells: function (h, issue) {
+        return [
+          h('td', badge(h, issue.severity)),
+          h('td', label(issue.type)),
+          h('td', issue.module || '-'),
+          h('td', { class: 'argus-wrap' }, [
+            h('div', { class: 'argus-title' }, issue.name),
+            issue.description ? h('div', { class: 'argus-sub' }, issue.description) : null,
+          ]),
+          h('td', { class: 'argus-num' }, String(issue.occurrences)),
+          h('td', { title: issue.lastDetectedAt }, issue.age || '-'),
+        ];
+      },
+    },
+    alerts: {
+      endpoint: 'alerts',
+      title: 'Alerts',
+      singular: 'alert',
+      empty: 'No pending alerts',
+      headers: ['Severity', 'Failure', 'Message', 'Events (Pending / Total)', 'Last Event', ''],
+      cells: function (h, alert) {
+        return [
+          h('td', badge(h, alert.severity)),
+          h('td', { title: alert.failureClass }, alert.failureType || '-'),
+          h('td', { class: 'argus-wrap' }, h('div', { class: 'argus-title' }, alert.message || '-')),
+          h('td', { class: 'argus-num' }, String(alert.pendingEventCount) + ' / ' + String(alert.totalEventCount)),
+          h('td', { title: alert.modifiedAt }, alert.age || '-'),
+        ];
+      },
+    },
+  };
+
+  function createView(type) {
+    return {
+      props: {
+        instance: {
+          type: Object,
+          required: true,
+        },
+      },
+      inheritAttrs: false,
+      data: function () {
+        return {
+          items: null,
+          error: null,
+          busy: false,
+        };
+      },
+      mounted: function () {
+        this.reload();
+        this.timer = setInterval(this.reload, REFRESH_INTERVAL);
+      },
+      beforeUnmount: function () {
+        clearInterval(this.timer);
+      },
+      methods: {
+        reload: function () {
+          var vm = this;
+          return vm.instance.axios
+            .get('actuator/' + type.endpoint)
+            .then(function (response) {
+              vm.items = response.data || [];
+              vm.error = null;
+            })
+            .catch(function (error) {
+              vm.error = errorMessage(error);
+            });
+        },
+        acknowledge: function (id) {
+          var vm = this;
+          if (vm.busy) return;
+          vm.busy = true;
+          var path = 'actuator/' + type.endpoint + (id ? '/' + encodeURIComponent(id) : '');
+          vm.instance.axios
+            .post(path, {}, JSON_HEADERS)
+            .then(function () {
+              return vm.reload();
+            })
+            .catch(function (error) {
+              vm.error = errorMessage(error);
+            })
+            .finally(function () {
+              vm.busy = false;
+            });
+        },
+      },
+      render: function () {
+        var h = globalThis.Vue.h;
+        var vm = this;
+
+        function button(text, title, onClick, primary) {
+          return h(
+            'button',
+            {
+              class: 'argus-btn' + (primary ? ' argus-btn-primary' : ''),
+              title: title,
+              disabled: vm.busy,
+              onClick: onClick,
+            },
+            text,
+          );
+        }
+
+        var table;
+        if (vm.items === null) {
+          table = h('div', { class: 'argus-empty' }, 'Loading...');
+        } else if (vm.items.length === 0) {
+          table = h('div', { class: 'argus-empty' }, type.empty);
+        } else {
+          table = h('table', { class: 'argus-table' }, [
+            h(
+              'thead',
+              h(
+                'tr',
+                type.headers.map(function (header) {
+                  return h('th', header);
+                }),
+              ),
+            ),
+            h(
+              'tbody',
+              vm.items.map(function (item) {
+                var cells = type.cells(h, item);
+                cells.push(
+                  h(
+                    'td',
+                    button('Ack', 'Acknowledge this ' + type.singular, function () {
+                      vm.acknowledge(item.id);
+                    }),
+                  ),
+                );
+                return h('tr', { key: item.id }, cells);
+              }),
+            ),
+          ]);
+        }
+
+        var count = vm.items ? vm.items.length : 0;
+        var actions = [];
+        if (count > 0) {
+          actions.push(
+            button('Acknowledge all', 'Acknowledge all ' + type.endpoint, function () {
+              vm.acknowledge(null);
+            }, true),
+          );
+        }
+
+        var content = [];
+        if (vm.error) {
+          content.push(h('div', { class: 'message is-danger mb-4' }, [h('div', { class: 'message-body' }, vm.error)]));
+        }
+        // Same "white card with a titled header" look sba-panel gives Metrics/Beans/etc, reproduced
+        // by hand since sba-panel isn't resolvable by tag name from a plain extension.
+        content.push(
+          h('div', { class: 'shadow-sm border rounded break-inside-avoid mb-4' }, [
+            h(
+              'header',
+              { class: 'rounded-t flex justify-between px-4 pt-5 pb-5 border-b sm:px-6 items-center bg-white' },
+              [
+                h('h3', { class: 'text-lg leading-6 font-medium text-gray-900 flex-1' }, [
+                  type.title,
+                  h('span', { class: 'argus-count' }, String(count)),
+                ]),
+              ].concat(actions),
+            ),
+            h('div', { class: 'rounded-b bg-white argus-table-wrapper' }, [table]),
+          ]),
+        );
+
+        return h('section', { class: 'relative' }, [h('div', { class: 'flex-1 px-2 md:px-6 py-6' }, content)]);
+      },
+    };
+  }
+
+  globalThis.SBA.use({
+    install: function (context) {
+      context.viewRegistry.addView({
+        name: 'instances/argus-issues',
+        parent: 'instances',
+        path: 'argus-issues',
+        label: 'Issues',
+        group: 'insights',
+        order: 952,
+        component: createView(TYPES.issues),
+        isEnabled: function (context) {
+          return hasEndpoint(context.instance, 'issues');
+        },
+      });
+      context.viewRegistry.addView({
+        name: 'instances/argus-alerts',
+        parent: 'instances',
+        path: 'argus-alerts',
+        label: 'Alerts',
+        group: 'insights',
+        order: 953,
+        component: createView(TYPES.alerts),
+        isEnabled: function (context) {
+          return hasEndpoint(context.instance, 'alerts');
+        },
+      });
+    },
+  });
+})();

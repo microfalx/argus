@@ -33,6 +33,11 @@
     <name>Argus :: Spring :: SBA</name>
     <description>Spring Boot Admin extension</description>
 
+    <properties>
+        <!-- SbaDebugApplication's fake actuator endpoints use @Selector, which requires -parameters -->
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+    </properties>
+
     <dependencies>
 
         <dependency>
