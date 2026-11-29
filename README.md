@@ -382,7 +382,7 @@ Argus ships three layered Spring modules:
       (worst score across instances) and per-instance, without modifying SBA's own Vue components. Hovering a
       badge lists the worst items behind the score.
     * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row, colored by severity.
-    * A "Health Report" tab on each instance's detail page (in the Insights group) that embeds the
+    * A "Health" section on each instance's detail page with Report, Alerts and Issues tabs; Report embeds the
       application's own HTML report in an iframe, using the `reportPath` detail published by
       `HealthHealthIndicator`.
 

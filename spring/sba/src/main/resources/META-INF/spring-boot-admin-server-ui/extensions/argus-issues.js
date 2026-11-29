@@ -1,6 +1,6 @@
 /*
- * Spring Boot Admin UI extension: adds two tabs to the instance details page (Insights group, right after
- * "Health Report"):
+ * Spring Boot Admin UI extension: adds two tabs to the instance details page ("Health" sidebar section,
+ * after "Report", Alerts first; the group and its icon are set up in argus-health-report.js):
  *
  *   "Issues" (route instances/argus-issues) - active Argus issues
  *   "Alerts" (route instances/argus-alerts) - pending Argus alerts
@@ -23,6 +23,7 @@
 (function () {
   'use strict';
 
+  var HEALTH_GROUP = 'Health'; // keep in sync with argus-health-report.js
   var REFRESH_INTERVAL = 10000;
   var JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } };
 
@@ -114,8 +115,8 @@
           h('td', issue.module || '-'),
           h('td', { class: 'argus-wrap' }, [
             h('div', { class: 'argus-title' }, issue.name),
-            issue.description ? h('div', { class: 'argus-sub' }, issue.description) : null,
-            issue.attributesDescription ? h('div', { class: 'argus-sub' }, issue.attributesDescription) : null,
+            issue.description ? h('div', { class: 'argus-sub argus-desc' }, issue.description) : null,
+            issue.attributesDescription ? h('div', { class: 'argus-sub argus-attrs' }, issue.attributesDescription) : null,
           ]),
         ].concat(occurrenceCells(h, issue), detectedCells(h, issue), [acknowledgedCell(h, issue)]);
       },
@@ -291,8 +292,8 @@
         parent: 'instances',
         path: 'argus-issues',
         label: 'Issues',
-        group: 'insights',
-        order: 952,
+        group: HEALTH_GROUP,
+        order: 953,
         component: createView(TYPES.issues),
         isEnabled: function (context) {
           return hasEndpoint(context.instance, 'issues');
@@ -303,8 +304,8 @@
         parent: 'instances',
         path: 'argus-alerts',
         label: 'Alerts',
-        group: 'insights',
-        order: 953,
+        group: HEALTH_GROUP,
+        order: 952,
         component: createView(TYPES.alerts),
         isEnabled: function (context) {
           return hasEndpoint(context.instance, 'alerts');

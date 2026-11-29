@@ -1,6 +1,6 @@
 /*
- * Spring Boot Admin UI extension: adds a "Health" tab to the instance details page (in the
- * Insights group, after Scheduled Tasks) that embeds the application-specific dashboard from
+ * Spring Boot Admin UI extension: adds a "Report" tab to the instance details page (in the
+ * "Health" sidebar section, followed by Issues and Alerts from argus-issues.js) that embeds the application-specific dashboard from
  * HealthHealthIndicator's "reportPath" detail in an iframe, resolved against the instance's
  * own registration.serviceUrl (the base URL SBA's client told SBA to use for this app) rather
  * than the absolute "reportUrl" the monitored app computed for itself from the inbound health
@@ -9,12 +9,26 @@
  *
  * Unlike the wallboard/applications badge overlay, this uses SBA's official extension point
  * (viewRegistry.addView) to register a real nested route under "instances", exactly like the
- * built-in beans/caches/scheduledtasks tabs do - no DOM patching involved. "insights" is the
- * group's raw string value (SBA's internal ViewGroup enum isn't exposed on the global SBA
- * object, only its values are, e.g. VIEW_GROUP.INSIGHTS === "insights").
+ * built-in beans/caches/scheduledtasks tabs do - no DOM patching involved.
+ *
+ * "Health" is a custom sidebar group: SBA groups views by their raw "group" string, places the
+ * group by the lowest view order in it, labels it with the "sidebar.<group>.title" translation
+ * or - when there is none, as here - the group string itself (hence the capital H), and looks
+ * its icon up in a map filled through viewRegistry.setGroupIcon. Keep HEALTH_GROUP in sync with
+ * argus-issues.js.
  */
 (function () {
   'use strict';
+
+  var HEALTH_GROUP = 'Health';
+
+  // Heart with a pulse line, sized/spaced like SBA's built-in group icons.
+  var HEALTH_GROUP_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-3" fill="none" viewBox="0 0 24 24" ' +
+    'stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" ' +
+    'd="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636' +
+    'l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path><path stroke-linecap="round" stroke-linejoin="round" ' +
+    'd="M3 12h4l1.5-2.5 2.5 5 2-3.5h8"></path></svg>';
 
   function reportPath(instance) {
     var details = instance && instance.statusInfo && instance.statusInfo.details;
@@ -97,12 +111,13 @@
 
   globalThis.SBA.use({
     install: function (context) {
+      context.viewRegistry.setGroupIcon(HEALTH_GROUP, HEALTH_GROUP_ICON);
       context.viewRegistry.addView({
         name: 'instances/health-report',
         parent: 'instances',
         path: 'health-report',
-        label: 'Health Report',
-        group: 'insights',
+        label: 'Report',
+        group: HEALTH_GROUP,
         order: 951,
         component: HealthReportView,
         isEnabled: function (context) {
