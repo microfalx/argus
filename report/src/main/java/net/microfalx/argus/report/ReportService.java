@@ -791,7 +791,7 @@ public class ReportService extends AbstractService implements Initializable {
 
         @Override
         public void onEvent(LoggerEvent event) {
-            if (event.getLevel().isLowerSeverity(LoggerEvent.Level.WARN)) return;
+            if (event.isLowerThanWarnSeverity()) return;
             Issue.create(Issue.Type.STABILITY, toLabel(event.getLevel())).withModule("Logger")
                     .withSeverity(event.getLevel() == LoggerEvent.Level.WARN ? Issue.Severity.LOW : Issue.Severity.MEDIUM)
                     .withDescription("Most recent entry: " + event.getMessage())

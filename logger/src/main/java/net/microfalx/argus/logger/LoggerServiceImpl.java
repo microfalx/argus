@@ -21,10 +21,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static net.microfalx.argus.logger.LoggerHealthContributor.*;
@@ -47,7 +44,8 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     private final Queue<LoggerEvent> lastLoggerEvents = new ArrayBlockingQueue<>(100);
     private final Collection<Appender> appenders = new CopyOnWriteArrayList<>();
 
-    private Store<LoggerEvent, Long> store;
+    private volatile Store<LoggerEvent, Long> store;
+    private final Queue<LoggerEvent> queuedLogEvents = new ConcurrentLinkedQueue<>();
 
     private int warningsStartup;
     private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(Duration.ofMinutes(5), Duration.ofHours(24));
@@ -206,14 +204,9 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     @Override
     public void onEvent(LoggerEvent event) {
         requireNonNull(event);
-        try {
-            incrementCounts(event);
-            processLogEvent(event);
-            processAlertEvent(event);
-            forwardLogEvent(event);
-        } catch (Throwable e) {
-            LoggerUtils.METRICS_FAILURE.increment(getRootCauseName(e));
-        }
+        incrementCounts(event);
+        queuedLogEvents.offer(event);
+
     }
 
     private void loadRegisteredAppenders() {
@@ -255,6 +248,17 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
 
     private void initializeTasks() {
         getThreadPool().submit(new ArchiveLogsTask());
+        getThreadPool().scheduleAtFixedRate(new ProcessLoggerEventsTask(), 0, 5, TimeUnit.SECONDS);
+    }
+
+    private void processLoggerEvent(LoggerEvent event) {
+        try {
+            storeLogEvent(event);
+            processAlertEvent(event);
+            forwardLogEvent(event);
+        } catch (Throwable e) {
+            METRICS_FAILURE.increment(getRootCauseName(e));
+        }
     }
 
     private void forwardLogEvent(LoggerEvent event) {
@@ -264,7 +268,7 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
             } catch (Throwable e) {
                 String listenerClassName = ClassUtils.getName(listener);
                 LOGGER.debug("Failed to forward logging event to '{}', event {}", listenerClassName, event);
-                LoggerUtils.METRICS_FORWARD_FAILURE.increment(listenerClassName);
+                METRICS_FORWARD_FAILURE.increment(listenerClassName);
             }
         }
     }
@@ -299,9 +303,9 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     private void incrementCounts(LoggerEvent event) {
         METRICS_COUNTS_SEVERITY.count(event.getLevel().name());
         if (event.getExceptionClassName() != null) METRICS_COUNTS_EXCEPTION.count(event.getExceptionClassName());
-        if (event.getLevel().isLowerSeverity(LoggerEvent.Level.WARN)) return;
+        if (event.isLowerThanWarnSeverity()) return;
         synchronized (CounterStatisticalSummary.LOCK) {
-            if (event.getLevel().isLowerSeverity(LoggerEvent.Level.ERROR)) {
+            if (event.isLowerThanWarnSeverity()) {
                 warningCounter.increment();
             } else {
                 errorCounter.increment();
@@ -309,32 +313,34 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         }
     }
 
-    private void processLogEvent(LoggerEvent event) {
+    private void storeLogEvent(LoggerEvent event) {
+        // filter here too, to avoid the service lookup for the (many) low severity events
+        if (event.isLowerThanWarnSeverity()) return;
         try {
             store.add(event);
         } catch (Throwable e) {
             LOGGER.debug("Failed to store logging event '{}' to internal storage", event);
             LoggerUtils.METRICS_EVENT_STORE_FAILURE.increment(getRootCauseName(e));
         }
-        for (LoggerListener listener : listeners) {
-            try {
-                listener.onEvent(event);
-            } catch (Throwable e) {
-                LOGGER.debug("Failed to store logging event '{}' with listener {}", event, ClassUtils.getName(listener));
-                LoggerUtils.METRICS_EVENT_STORE_FAILURE.increment(getRootCauseName(e));
-            }
-        }
-
     }
 
     private void processAlertEvent(LoggerEvent event) {
         // filter here too, to avoid the service lookup for the (many) low severity events
-        if (event.getLevel().isLowerSeverity(LoggerEvent.Level.WARN)) return;
+        if (event.isLowerThanWarnSeverity()) return;
         try {
             IssueService.getInstance().register(event);
         } catch (Throwable e) {
             LOGGER.debug("Failed to register alert event '{}'", event);
             LoggerUtils.METRICS_ALERT_STORE_FAILURE.increment(getRootCauseName(e));
+        }
+    }
+
+    private void processPendingLoggerEvents() {
+        if (store == null) return;
+        while (!queuedLogEvents.isEmpty()) {
+            LoggerEvent event = queuedLogEvents.poll();
+            if (event == null) break;
+            processLoggerEvent(event);
         }
     }
 
@@ -381,13 +387,21 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         }
     }
 
+    class ProcessLoggerEventsTask implements Runnable {
+
+        @Override
+        public void run() {
+            processPendingLoggerEvents();
+        }
+    }
+
     class ArchiveLogsTask implements Runnable {
 
         @Override
         public void run() {
-            Resource logs = Resource.directory(JvmUtils.getVariableDirectory()).get("logs", Resource.Type.DIRECTORY);
+            Resource backupLogs = Resource.directory(JvmUtils.getBackupDirectory()).resolve("logs", Resource.Type.DIRECTORY);
             LoggerManager appenders = new LoggerManager(LoggerServiceImpl.this);
-            appenders.move(logs);
+            appenders.move(backupLogs);
         }
     }
 

@@ -44,6 +44,15 @@ public class LoggerEvent implements Identifiable<Long>, Timestampable<LocalDateT
         return TimeUtils.toLocalDateTime(timestamp);
     }
 
+    public boolean isLowerThanWarnSeverity() {
+        return isLowerSeverity(Level.WARN);
+    }
+
+    public boolean isLowerSeverity(Level level) {
+        requireNonNull(level);
+        return this.level.isLowerSeverity(level);
+    }
+
     public enum Level {
 
         ERROR(0),

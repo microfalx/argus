@@ -42,7 +42,9 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
     private volatile Store<Issue, String> issueStore;
     private volatile Store<Alert, String> alertStore;
     private volatile boolean storesInitialized;
+    private volatile boolean ready;
     private boolean storesInitializing;
+    private final Object lock = new Object();
 
     private volatile Collection<IssueListener> listeners = Collections.emptyList();
     private final Collection<IssueListener> registeredListeners = new CopyOnWriteArraySet<>();
@@ -86,10 +88,6 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
     public void register(Issue issue) {
         requireNonNull(issue);
         issues.offer(issue);
-        trackIssue(issue);
-        report(Service.Metric.EVENT_IN);
-        TrendStatisticalSummary summary = doGetTrend(issue.getType());
-        ((MutableStatisticalSummary) summary).add(1);
     }
 
     @Override
@@ -161,17 +159,12 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
     public void register(Alert alert) {
         requireNonNull(alert);
         alerts.offer(alert);
-        activeAlerts.put(alert.getId(), alert);
-        storeAlert(alert);
-        report(Service.Metric.EVENT_IN);
-        TrendStatisticalSummary summary = doGetTrend(alert.getSeverity());
-        ((MutableStatisticalSummary) summary).add(1);
     }
 
     @Override
     public void register(LoggerEvent event) {
         requireNonNull(event);
-        if (event.getLevel().isLowerSeverity(LoggerEvent.Level.WARN)) return;
+        if (event.isLowerThanWarnSeverity()) return;
         Alert alert = getOrCreateAlert(event);
         alert.update(event);
         storeAlert(alert);
@@ -269,6 +262,11 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
 
     @Override
     public void start() {
+        // nothing to start
+    }
+
+    @Override
+    public void ready() {
         registerTasks();
     }
 
@@ -315,12 +313,12 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
     }
 
     private Store<Issue, String> getIssueStore() {
-        initializeStores();
+        if (issueStore == null) initializeStores();
         return issueStore;
     }
 
     private Store<Alert, String> getAlertStore() {
-        initializeStores();
+        if (alertStore == null) initializeStores();
         return alertStore;
     }
 
@@ -332,12 +330,13 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
      */
     private void initializeStores() {
         if (storesInitialized) return;
-        synchronized (this) {
+        synchronized (lock) {
             if (storesInitialized || storesInitializing) return;
             storesInitializing = true;
             try {
-                issueStore = StoreService.getInstance().register(Store.Options.create(ISSUE_STORE, "Issue"));
-                alertStore = StoreService.getInstance().register(Store.Options.create(ALERT_STORE, "Alert"));
+                StoreService storeService = StoreService.getInstance();
+                issueStore = storeService.register(Store.Options.create(ISSUE_STORE, "Issue"));
+                alertStore = storeService.register(Store.Options.create(ALERT_STORE, "Alert"));
             } catch (Throwable e) {
                 LOGGER.atError().setCause(e).log("Failed to register issue & alert stores, use in-memory state");
             } finally {
@@ -368,6 +367,21 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
             if (alert == null) alert = Alert.builder().id(id).build();
             return alert;
         });
+    }
+
+    private void processIssue(Issue issue) {
+        trackIssue(issue);
+        report(Service.Metric.EVENT_IN);
+        TrendStatisticalSummary summary = doGetTrend(issue.getType());
+        ((MutableStatisticalSummary) summary).add(1);
+    }
+
+    private void processAlert(Alert alert) {
+        activeAlerts.put(alert.getId(), alert);
+        storeAlert(alert);
+        report(Service.Metric.EVENT_IN);
+        TrendStatisticalSummary summary = doGetTrend(alert.getSeverity());
+        ((MutableStatisticalSummary) summary).add(1);
     }
 
     private Issue findStoredIssue(String id) {
@@ -416,7 +430,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
     }
 
     private <T extends Timestampable<LocalDateTime>> Collection<T> filterByTime(Collection<T> items,
-                                                                              LocalDateTime start, LocalDateTime end) {
+                                                                                LocalDateTime start, LocalDateTime end) {
         return items.stream().filter(item -> TimeUtils.isBetween(item.getModifiedAt(), start, end)).toList();
     }
 
@@ -455,6 +469,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
             for (; ; ) {
                 Issue issue = issues.poll();
                 if (issue != null) {
+                    processIssue(issue);
                     fireIssue(issue);
                 } else {
                     break;
@@ -470,6 +485,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
             for (; ; ) {
                 Alert alert = alerts.poll();
                 if (alert != null) {
+                    processAlert(alert);
                     fireAlert(alert);
                 } else {
                     break;
