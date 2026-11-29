@@ -75,12 +75,21 @@
   }
 
   // A header group: one cell spanning its columns in the first header row, its columns in the second.
-  var OCCURRENCES_HEADER = { label: 'Occurrences', columns: ['Pending', 'Total'] };
+  var OCCURRENCES_HEADER = { label: 'Occurrences', columns: ['Pending', 'Total'], numeric: true };
+  var DETECTED_HEADER = { label: 'Detected', columns: ['First', 'Last'] };
 
   function occurrenceCells(h, item) {
     return [
       h('td', { class: 'argus-num' }, String(item.pendingOccurrences)),
       h('td', { class: 'argus-num' }, String(item.totalOccurrences)),
+    ];
+  }
+
+  // When the entry was first/last detected (how long ago), the exact time as a tooltip.
+  function detectedCells(h, item) {
+    return [
+      h('td', { title: item.createdAt || '' }, item.createdAge || '-'),
+      h('td', { title: item.modifiedAt || '' }, item.modifiedAge || '-'),
     ];
   }
 
@@ -97,20 +106,18 @@
       title: 'Issues',
       singular: 'issue',
       empty: 'No active issues',
-      headers: ['Severity', 'Type', 'Module', 'Issue', OCCURRENCES_HEADER, 'Last Detected', 'Last Acknowledged', ''],
+      headers: ['Type', 'Severity', 'Module', 'Issue', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Acknowledged', ''],
       cells: function (h, issue) {
         return [
-          h('td', badge(h, issue.severity)),
           h('td', label(issue.type)),
+          h('td', badge(h, issue.severity)),
           h('td', issue.module || '-'),
           h('td', { class: 'argus-wrap' }, [
             h('div', { class: 'argus-title' }, issue.name),
             issue.description ? h('div', { class: 'argus-sub' }, issue.description) : null,
+            issue.attributesDescription ? h('div', { class: 'argus-sub' }, issue.attributesDescription) : null,
           ]),
-        ].concat(occurrenceCells(h, issue), [
-          h('td', { title: issue.lastDetectedAt }, issue.age || '-'),
-          acknowledgedCell(h, issue),
-        ]);
+        ].concat(occurrenceCells(h, issue), detectedCells(h, issue), [acknowledgedCell(h, issue)]);
       },
     },
     alerts: {
@@ -118,16 +125,13 @@
       title: 'Alerts',
       singular: 'alert',
       empty: 'No pending alerts',
-      headers: ['Severity', 'Failure', 'Message', OCCURRENCES_HEADER, 'Last Event', 'Last Acknowledged', ''],
+      headers: ['Failure Type', 'Severity', 'Message', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Acknowledged', ''],
       cells: function (h, alert) {
         return [
-          h('td', badge(h, alert.severity)),
           h('td', { title: alert.failureClass }, alert.failureType || '-'),
+          h('td', badge(h, alert.severity)),
           h('td', { class: 'argus-wrap' }, h('div', { class: 'argus-title' }, alert.message || '-')),
-        ].concat(occurrenceCells(h, alert), [
-          h('td', { title: alert.modifiedAt }, alert.age || '-'),
-          acknowledgedCell(h, alert),
-        ]);
+        ].concat(occurrenceCells(h, alert), detectedCells(h, alert), [acknowledgedCell(h, alert)]);
       },
     },
   };
@@ -219,7 +223,7 @@
             } else {
               topRow.push(h('th', { colspan: header.columns.length, class: 'argus-group' }, header.label));
               header.columns.forEach(function (column) {
-                subRow.push(h('th', { class: 'argus-num' }, column));
+                subRow.push(h('th', header.numeric ? { class: 'argus-num' } : {}, column));
               });
             }
           });

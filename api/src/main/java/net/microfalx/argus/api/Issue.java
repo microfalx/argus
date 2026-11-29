@@ -33,8 +33,8 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
     private Type type;
     private String module = "-";
     private String description;
-    private long firstDetectedAt = System.currentTimeMillis();
-    private long lastDetectedAt = firstDetectedAt;
+    private long createdAt = System.currentTimeMillis();
+    private long modifiedAt = createdAt;
     private Map<String, Object> attributes;
     private int totalOccurrences = 1;
     private int pendingOccurrences = 1;
@@ -68,30 +68,12 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
 
     @Override
     public LocalDateTime getCreatedAt() {
-        return getFirstDetectedAt();
+        return TimeUtils.toLocalDateTime(createdAt);
     }
 
     @Override
     public LocalDateTime getModifiedAt() {
-        return getLastDetectedAt();
-    }
-
-    /**
-     * Returns when the issue was first detected.
-     *
-     * @return a non-null instance
-     */
-    public LocalDateTime getFirstDetectedAt() {
-        return TimeUtils.toLocalDateTime(firstDetectedAt);
-    }
-
-    /**
-     * Returns when the issue was last detected.
-     *
-     * @return a non-null instance
-     */
-    public LocalDateTime getLastDetectedAt() {
-        return TimeUtils.toLocalDateTime(lastDetectedAt);
+        return TimeUtils.toLocalDateTime(modifiedAt);
     }
 
     /**
@@ -256,8 +238,8 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
             Issue copy = copy();
             requireNonNull(detectedAt);
             long timestamp = TimeUtils.toMillis(detectedAt);
-            if (copy.firstDetectedAt == 0) copy.firstDetectedAt = timestamp;
-            copy.lastDetectedAt = timestamp;
+            if (copy.createdAt == 0) copy.createdAt = timestamp;
+            copy.modifiedAt = timestamp;
             copy.totalOccurrences++;
             copy.pendingOccurrences++;
             return copy;
@@ -336,8 +318,8 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
         if (other == null) return this;
         try {
             Issue copy = copy();
-            copy.firstDetectedAt = Math.min(copy.firstDetectedAt, other.firstDetectedAt);
-            copy.lastDetectedAt = Math.max(copy.lastDetectedAt, other.lastDetectedAt);
+            copy.createdAt = Math.min(copy.createdAt, other.createdAt);
+            copy.modifiedAt = Math.max(copy.modifiedAt, other.modifiedAt);
             copy.totalOccurrences = copy.totalOccurrences + other.totalOccurrences;
             copy.pendingOccurrences = copy.pendingOccurrences + other.pendingOccurrences;
             copy.attributes = merge(copy.attributes, other.attributes);

@@ -6,8 +6,8 @@
     <table class="table table-hover datatable">
         <thead class="table-light">
         <tr>
-            <th scope="col">Created At</th>
-            <th scope="col">Modified At</th>
+            <th scope="col">First Detected</th>
+            <th scope="col">Last Detected</th>
             <th scope="col">Level</th>
             <th scope="col">Failure Type</th>
             <th scope="col" class="text-center">Total Count</th>
@@ -113,8 +113,8 @@
             <th scope="col">Name</th>
             <th scope="col" class="text-center">Total Count</th>
             <th scope="col" class="text-center">Pending Count</th>
-            <th scope="col">First Occurrence</th>
-            <th scope="col">Last Occurrence</th>
+            <th scope="col">First Detected</th>
+            <th scope="col">Last Detected</th>
             <th scope="col">Attributes</th>
             <th scope="col">Description</th>
         </tr>
@@ -127,8 +127,8 @@
             <td><span th:text="${issue.name}"></span></td>
             <td class="text-center"><span th:text="${helper.formatNumber(issue.totalOccurrences)}"></span></td>
             <td class="text-center"><span th:text="${helper.formatNumber(issue.pendingOccurrences)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(issue.firstDetectedAt)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(issue.lastDetectedAt)}"></span></td>
+            <td><span th:text="${helper.formatDateTime(issue.createdAt)}"></span></td>
+            <td><span th:text="${helper.formatDateTime(issue.modifiedAt)}"></span></td>
             <td><span th:text="${helper.toDisplay(issue.getAttributesDescription(), 100)}"></span></td>
             <td><span th:text="${helper.toSummary(issue.description, 200)}"></span></td>
         </tr>

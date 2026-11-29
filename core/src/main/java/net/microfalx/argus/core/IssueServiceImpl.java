@@ -432,7 +432,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
 
     private void expireIssues() {
         LocalDateTime threshold = LocalDateTime.now().minus(ISSUE_RETENTION);
-        activeIssues.values().removeIf(issue -> issue.getLastDetectedAt().isBefore(threshold));
+        activeIssues.values().removeIf(issue -> issue.getModifiedAt().isBefore(threshold));
     }
 
     private TrendStatisticalSummary doGetTrend(Alert.Severity severity) {

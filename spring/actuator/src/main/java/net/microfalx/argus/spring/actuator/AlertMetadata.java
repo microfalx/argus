@@ -20,7 +20,7 @@ import static net.microfalx.lang.FormatterUtils.formatElapsed;
 public class AlertMetadata extends IdentityAware<String> {
 
     /**
-     * Orders alerts by severity (most severe first), then by most recent event.
+     * Orders alerts by severity (most severe first), then by most recent detection.
      */
     public static final Comparator<Alert> ORDER = Comparator.comparing(AlertMetadata::severityOf).reversed()
             .thenComparing(Alert::getModifiedAt, Comparator.reverseOrder());
@@ -32,7 +32,8 @@ public class AlertMetadata extends IdentityAware<String> {
     private int pendingOccurrences;
     private LocalDateTime createdAt;
     private LocalDateTime modifiedAt;
-    private String age;
+    private String createdAge;
+    private String modifiedAge;
     private LocalDateTime acknowledgedAt;
     private String acknowledgedAge;
     private String failureClass;
@@ -70,14 +71,21 @@ public class AlertMetadata extends IdentityAware<String> {
         metadata.failureClass = alert.getFailureClass();
         metadata.failureType = alert.getFailureType();
         if (stackTrace) metadata.failureStackTrace = alert.getFailureStackTrace();
-        if (metadata.modifiedAt != null) {
-            metadata.age = formatElapsed(Duration.between(metadata.modifiedAt, LocalDateTime.now()));
-        }
+        metadata.createdAge = ageOf(metadata.createdAt);
+        metadata.modifiedAge = ageOf(metadata.modifiedAt);
         metadata.acknowledgedAt = alert.getAcknowledgedAt();
-        if (metadata.acknowledgedAt != null) {
-            metadata.acknowledgedAge = formatElapsed(Duration.between(metadata.acknowledgedAt, LocalDateTime.now()));
-        }
+        metadata.acknowledgedAge = ageOf(metadata.acknowledgedAt);
         return metadata;
+    }
+
+    /**
+     * Returns how long ago a timestamp was, in a human friendly format.
+     *
+     * @param timestamp the timestamp, can be null
+     * @return the elapsed time, {@code null} if the timestamp is null
+     */
+    static String ageOf(LocalDateTime timestamp) {
+        return timestamp != null ? formatElapsed(Duration.between(timestamp, LocalDateTime.now())) : null;
     }
 
     static Alert.Severity severityOf(Alert alert) {

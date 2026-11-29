@@ -31,8 +31,8 @@ class IssueTest {
         assertEquals("-", issue.getModule());
         assertEquals(Issue.Severity.MEDIUM, issue.getSeverity());
         assertNull(issue.getDescription());
-        assertNotNull(issue.getFirstDetectedAt());
-        assertNotNull(issue.getLastDetectedAt());
+        assertNotNull(issue.getCreatedAt());
+        assertNotNull(issue.getModifiedAt());
         assertEquals(1, issue.getTotalOccurrences());
         assertEquals(1, issue.getPendingOccurrences());
         assertEquals(0, issue.getAttributes().size());
@@ -54,8 +54,8 @@ class IssueTest {
     void withOccurrences() {
         LocalDateTime detectedAt = LocalDateTime.now().plusMinutes(5).withNano(0);
         issue = issue.withDetectedAt(detectedAt);
-        assertEquals(detectedAt, issue.getLastDetectedAt());
-        assertTrue(issue.getFirstDetectedAt().isBefore(detectedAt));
+        assertEquals(detectedAt, issue.getModifiedAt());
+        assertTrue(issue.getCreatedAt().isBefore(detectedAt));
         assertEquals(2, issue.getTotalOccurrences());
         assertEquals(2, issue.getPendingOccurrences());
         issue = issue.withTotalOccurrences(10).withPendingOccurrences(3);

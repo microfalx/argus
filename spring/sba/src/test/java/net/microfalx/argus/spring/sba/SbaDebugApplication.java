@@ -93,13 +93,16 @@ public class SbaDebugApplication {
         issue.put("id", UUID.randomUUID().toString());
         issue.put("name", name);
         issue.put("description", "Fake issue for SBA debugging");
+        issue.put("attributesDescription", "host=db-01, pool=primary");
         issue.put("type", type);
         issue.put("severity", severity);
         issue.put("module", module);
         issue.put("pendingOccurrences", pending);
         issue.put("totalOccurrences", total);
-        issue.put("lastDetectedAt", LocalDateTime.now().toString());
-        issue.put("age", "1m 51s ago");
+        issue.put("createdAt", LocalDateTime.now().minusDays(3).toString());
+        issue.put("createdAge", "3d ago");
+        issue.put("modifiedAt", LocalDateTime.now().toString());
+        issue.put("modifiedAge", "1m 51s ago");
         if (pending < total) {
             issue.put("acknowledgedAt", LocalDateTime.now().minusHours(2).toString());
             issue.put("acknowledgedAge", "2h ago");
@@ -115,8 +118,10 @@ public class SbaDebugApplication {
         alert.put("failureType", failureType);
         alert.put("pendingOccurrences", pending);
         alert.put("totalOccurrences", total);
+        alert.put("createdAt", LocalDateTime.now().minusHours(6).toString());
+        alert.put("createdAge", "6h ago");
         alert.put("modifiedAt", LocalDateTime.now().toString());
-        alert.put("age", "5m 2s ago");
+        alert.put("modifiedAge", "5m 2s ago");
         if (pending < total) {
             alert.put("acknowledgedAt", LocalDateTime.now().minusMinutes(40).toString());
             alert.put("acknowledgedAge", "40m ago");
