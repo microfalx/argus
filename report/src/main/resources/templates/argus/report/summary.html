@@ -3,30 +3,7 @@
 <body>
 
 <div th:fragment="render-alerts-table" class="col-10">
-    <table class="table table-hover datatable">
-        <thead class="table-light">
-        <tr>
-            <th scope="col">First Detected</th>
-            <th scope="col">Last Detected</th>
-            <th scope="col">Level</th>
-            <th scope="col">Failure Type</th>
-            <th scope="col" class="text-center">Total Count</th>
-            <th scope="col" class="text-center">Pending Count</th>
-            <th scope="col">Message</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="alert : ${pendingAlerts}">
-            <td><span th:text="${helper.formatDateTime(alert.createdAt)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(alert.modifiedAt)}"></span></td>
-            <td><span th:text="${helper.toLabel(alert.level)}"></span></td>
-            <td><span th:text="${alert.failureType}"></span></td>
-            <td class="text-center"><span th:text="${helper.formatNumber(alert.totalOccurrences)}"></span></td>
-            <td class="text-center"><span th:text="${helper.formatNumber(alert.pendingOccurrences)}"></span></td>
-            <td><span th:text="${helper.toSummary(alert.message, 200)}"></span></td>
-        </tr>
-        </tbody>
-    </table>
+    <table th:replace="~{fragments/health :: alerts_table(${pendingAlerts})}"></table>
 </div>
 
 <div th:fragment="render-failed-tasks-table">
@@ -104,36 +81,7 @@
 </div>
 
 <div th:fragment="render-issues">
-    <table class="table table-hover datatable">
-        <thead class="table-light">
-        <tr>
-            <th scope="col">Type</th>
-            <th scope="col">Severity</th>
-            <th scope="col">Module</th>
-            <th scope="col">Name</th>
-            <th scope="col" class="text-center">Total Count</th>
-            <th scope="col" class="text-center">Pending Count</th>
-            <th scope="col">First Detected</th>
-            <th scope="col">Last Detected</th>
-            <th scope="col">Attributes</th>
-            <th scope="col">Description</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="issue : ${issues}">
-            <td><span th:text="${helper.toLabel(issue.type)}"></span></td>
-            <td><span class="text-nowrap" th:text="${helper.toLabel(issue.severity)}"></span></td>
-            <td><span th:text="${issue.module}"></span></td>
-            <td><span th:text="${issue.name}"></span></td>
-            <td class="text-center"><span th:text="${helper.formatNumber(issue.totalOccurrences)}"></span></td>
-            <td class="text-center"><span th:text="${helper.formatNumber(issue.pendingOccurrences)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(issue.createdAt)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(issue.modifiedAt)}"></span></td>
-            <td><span th:text="${helper.toDisplay(issue.getAttributesDescription(), 100)}"></span></td>
-            <td><span th:text="${helper.toSummary(issue.description, 200)}"></span></td>
-        </tr>
-        </tbody>
-    </table>
+    <table th:replace="~{fragments/health :: issues_table(${issues})}"></table>
 </div>
 
 <div th:fragment="content">
@@ -152,7 +100,7 @@
         </div>
     </div>
     <th:block th:if="${issues.size()}">
-        <h3 th:replace="~{fragments/utils :: h3('Issue Types', ${issues.size()})}"></h3>
+        <h3 th:replace="~{fragments/utils :: h3_count('Issues', ${issues.size()})}"></h3>
         <div th:replace="~{summary :: render-issues}" ></div>
     </th:block>
     <th:block th:if="${pendingAlerts.size()}">
