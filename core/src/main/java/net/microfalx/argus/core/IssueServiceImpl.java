@@ -198,8 +198,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
         if (store != null) {
             store.update(createAcknowledgeQuery(), alert -> {
                 if (alert.isAcknowledged()) return null;
-                alert.setAcknowledged(true);
-                alert.setPendingEventCount(0);
+                alert.acknowledge();
                 count.incrementAndGet();
                 return true;
             });
@@ -217,10 +216,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
         Alert alert = activeAlerts.remove(id);
         if (alert == null) alert = findStoredAlert(id);
         if (alert == null || alert.isAcknowledged()) return false;
-        synchronized (alert) {
-            alert.setAcknowledged(true);
-            alert.setPendingEventCount(0);
-        }
+        alert.acknowledge();
         storeAlert(alert);
         return true;
     }

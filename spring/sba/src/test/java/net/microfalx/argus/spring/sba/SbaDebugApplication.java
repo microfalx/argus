@@ -60,9 +60,9 @@ public class SbaDebugApplication {
     // "Issues"/"Alerts" instance tabs can be exercised. Acknowledged entries are gone until a restart.
 
     private final FakePending issues = new FakePending(List.of(
-            fakeIssue("CRITICAL", "CONNECTIVITY", "Database", "Database is not reachable", 12),
-            fakeIssue("MEDIUM", "LATENCY", "Web", "Slow responses on /api/orders", 4),
-            fakeIssue("LOW", "STABILITY", "Logger", "Warn", 37)));
+            fakeIssue("CRITICAL", "CONNECTIVITY", "Database", "Database is not reachable", 5, 12),
+            fakeIssue("MEDIUM", "LATENCY", "Web", "Slow responses on /api/orders", 4, 4),
+            fakeIssue("LOW", "STABILITY", "Logger", "Warn", 2, 37)));
 
     private final FakePending alerts = new FakePending(List.of(
             fakeAlert("ERROR", "Failed to process order 42", "Timeout", 3, 9),
@@ -88,7 +88,7 @@ public class SbaDebugApplication {
         return new FakeAlertsEndpoint(alerts);
     }
 
-    private static Map<String, Object> fakeIssue(String severity, String type, String module, String name, int occurrences) {
+    private static Map<String, Object> fakeIssue(String severity, String type, String module, String name, int pending, int total) {
         Map<String, Object> issue = new LinkedHashMap<>();
         issue.put("id", UUID.randomUUID().toString());
         issue.put("name", name);
@@ -96,9 +96,14 @@ public class SbaDebugApplication {
         issue.put("type", type);
         issue.put("severity", severity);
         issue.put("module", module);
-        issue.put("occurrences", occurrences);
+        issue.put("pendingOccurrences", pending);
+        issue.put("totalOccurrences", total);
         issue.put("lastDetectedAt", LocalDateTime.now().toString());
         issue.put("age", "1m 51s ago");
+        if (pending < total) {
+            issue.put("acknowledgedAt", LocalDateTime.now().minusHours(2).toString());
+            issue.put("acknowledgedAge", "2h ago");
+        }
         return issue;
     }
 
@@ -108,10 +113,14 @@ public class SbaDebugApplication {
         alert.put("message", message);
         alert.put("severity", severity);
         alert.put("failureType", failureType);
-        alert.put("pendingEventCount", pending);
-        alert.put("totalEventCount", total);
+        alert.put("pendingOccurrences", pending);
+        alert.put("totalOccurrences", total);
         alert.put("modifiedAt", LocalDateTime.now().toString());
         alert.put("age", "5m 2s ago");
+        if (pending < total) {
+            alert.put("acknowledgedAt", LocalDateTime.now().minusMinutes(40).toString());
+            alert.put("acknowledgedAge", "40m ago");
+        }
         return alert;
     }
 

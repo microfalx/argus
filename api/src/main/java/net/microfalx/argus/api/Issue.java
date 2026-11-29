@@ -33,14 +33,16 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
     private Type type;
     private String module = "-";
     private String description;
-    private LocalDateTime firstDetectedAt = LocalDateTime.now();
-    private LocalDateTime lastDetectedAt = firstDetectedAt;
+    private long firstDetectedAt = System.currentTimeMillis();
+    private long lastDetectedAt = firstDetectedAt;
     private Map<String, Object> attributes;
-    private int occurrences = 1;
+    private int totalOccurrences = 1;
+    private int pendingOccurrences = 1;
     private Severity severity = Severity.MEDIUM;
     private Class<?> throwableClass;
     private boolean failed;
     private boolean acknowledged;
+    private long acknowledgedAt;
 
     public static Issue create(Type type, String name) {
         return new Issue(type, name);
@@ -66,12 +68,39 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
 
     @Override
     public LocalDateTime getCreatedAt() {
-        return firstDetectedAt;
+        return getFirstDetectedAt();
     }
 
     @Override
     public LocalDateTime getModifiedAt() {
-        return lastDetectedAt;
+        return getLastDetectedAt();
+    }
+
+    /**
+     * Returns when the issue was first detected.
+     *
+     * @return a non-null instance
+     */
+    public LocalDateTime getFirstDetectedAt() {
+        return TimeUtils.toLocalDateTime(firstDetectedAt);
+    }
+
+    /**
+     * Returns when the issue was last detected.
+     *
+     * @return a non-null instance
+     */
+    public LocalDateTime getLastDetectedAt() {
+        return TimeUtils.toLocalDateTime(lastDetectedAt);
+    }
+
+    /**
+     * Returns when the issue was last acknowledged.
+     *
+     * @return the timestamp, {@code null} if the issue was never acknowledged
+     */
+    public LocalDateTime getAcknowledgedAt() {
+        return acknowledgedAt > 0 ? TimeUtils.toLocalDateTime(acknowledgedAt) : null;
     }
 
     /**
@@ -181,35 +210,56 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
     }
 
     /**
-     * Changes the occurrences of this issue.
+     * Changes the total number of occurrences of this issue.
      *
-     * @param occurrences the new occurrences
+     * @param totalOccurrences the new total occurrences
      * @return a new instance with the updated occurrences
      */
-    public Issue withOccurrences(Integer occurrences) {
+    public Issue withTotalOccurrences(int totalOccurrences) {
         try {
             Issue copy = copy();
-            copy.occurrences = occurrences;
+            copy.totalOccurrences = totalOccurrences;
             return copy;
         } catch (Exception e) {
-            logError(e, "Failed to change issue occurrences");
+            logError(e, "Failed to change issue total occurrences");
             this.failed = true;
             return this;
         }
     }
 
     /**
-     * Changes the occurrences of this issue.
+     * Changes the number of occurrences of this issue since the last acknowledgement.
      *
-     * @param detectedAt the new occurrences
+     * @param pendingOccurrences the new pending occurrences
+     * @return a new instance with the updated occurrences
+     */
+    public Issue withPendingOccurrences(int pendingOccurrences) {
+        try {
+            Issue copy = copy();
+            copy.pendingOccurrences = pendingOccurrences;
+            return copy;
+        } catch (Exception e) {
+            logError(e, "Failed to change issue pending occurrences");
+            this.failed = true;
+            return this;
+        }
+    }
+
+    /**
+     * Registers a new detection of this issue, which increments both the total and pending occurrences.
+     *
+     * @param detectedAt the time when the issue was detected
      * @return a new instance with the updated occurrences
      */
     public Issue withDetectedAt(LocalDateTime detectedAt) {
         try {
             Issue copy = copy();
-            if (copy.firstDetectedAt == null) copy.firstDetectedAt = detectedAt;
-            copy.lastDetectedAt = detectedAt;
-            copy.occurrences = copy.occurrences + 1;
+            requireNonNull(detectedAt);
+            long timestamp = TimeUtils.toMillis(detectedAt);
+            if (copy.firstDetectedAt == 0) copy.firstDetectedAt = timestamp;
+            copy.lastDetectedAt = timestamp;
+            copy.totalOccurrences++;
+            copy.pendingOccurrences++;
             return copy;
         } catch (Exception e) {
             logError(e, "Failed to change issue detection time");
@@ -220,6 +270,9 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
 
     /**
      * Changes the acknowledgement state of this issue.
+     * <p>
+     * Acknowledging an issue resets the pending occurrences and records the acknowledgement time
+     * (see {@link #getAcknowledgedAt()}), which is kept when the issue is reopened by a new occurrence.
      *
      * @param acknowledged {@code true} if the issue was acknowledged, {@code false} otherwise
      * @return a new instance with the updated acknowledgement state
@@ -228,6 +281,10 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
         try {
             Issue copy = copy();
             copy.acknowledged = acknowledged;
+            if (acknowledged) {
+                copy.pendingOccurrences = 0;
+                copy.acknowledgedAt = System.currentTimeMillis();
+            }
             return copy;
         } catch (Exception e) {
             logError(e, "Failed to change issue acknowledgement");
@@ -279,15 +336,13 @@ public class Issue implements Identifiable<String>, Nameable, Descriptable, Time
         if (other == null) return this;
         try {
             Issue copy = copy();
-            if (other.firstDetectedAt.isBefore(copy.firstDetectedAt)) {
-                copy.firstDetectedAt = other.firstDetectedAt;
-            }
-            if (other.lastDetectedAt.isAfter(copy.lastDetectedAt)) {
-                copy.lastDetectedAt = other.lastDetectedAt;
-            }
-            copy.occurrences = copy.occurrences + other.occurrences;
+            copy.firstDetectedAt = Math.min(copy.firstDetectedAt, other.firstDetectedAt);
+            copy.lastDetectedAt = Math.max(copy.lastDetectedAt, other.lastDetectedAt);
+            copy.totalOccurrences = copy.totalOccurrences + other.totalOccurrences;
+            copy.pendingOccurrences = copy.pendingOccurrences + other.pendingOccurrences;
             copy.attributes = merge(copy.attributes, other.attributes);
             copy.acknowledged = false;
+            copy.acknowledgedAt = Math.max(copy.acknowledgedAt, other.acknowledgedAt);
             return copy;
         } catch (Exception e) {
             logError(e, "Failed to merge issue {}", other.getName());

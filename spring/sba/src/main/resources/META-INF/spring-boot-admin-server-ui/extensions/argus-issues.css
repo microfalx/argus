@@ -20,6 +20,20 @@
   white-space: nowrap;
 }
 
+.argus-table th[rowspan] {
+  vertical-align: bottom;
+}
+
+.argus-table th.argus-group {
+  text-align: center;
+  padding-bottom: 0.25rem;
+}
+
+.argus-table th.argus-num {
+  text-align: right;
+  padding-top: 0.25rem;
+}
+
 .argus-table td {
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid #f3f4f6;

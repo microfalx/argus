@@ -33,7 +33,8 @@ class IssueTest {
         assertNull(issue.getDescription());
         assertNotNull(issue.getFirstDetectedAt());
         assertNotNull(issue.getLastDetectedAt());
-        assertEquals(1, issue.getOccurrences());
+        assertEquals(1, issue.getTotalOccurrences());
+        assertEquals(1, issue.getPendingOccurrences());
         assertEquals(0, issue.getAttributes().size());
     }
 
@@ -51,10 +52,30 @@ class IssueTest {
 
     @Test
     void withOccurrences() {
-        issue = issue.withDetectedAt(LocalDateTime.now());
-        assertEquals(2, issue.getOccurrences());
-        issue = issue.withOccurrences(10);
-        assertEquals(10, issue.getOccurrences());
+        LocalDateTime detectedAt = LocalDateTime.now().plusMinutes(5).withNano(0);
+        issue = issue.withDetectedAt(detectedAt);
+        assertEquals(detectedAt, issue.getLastDetectedAt());
+        assertTrue(issue.getFirstDetectedAt().isBefore(detectedAt));
+        assertEquals(2, issue.getTotalOccurrences());
+        assertEquals(2, issue.getPendingOccurrences());
+        issue = issue.withTotalOccurrences(10).withPendingOccurrences(3);
+        assertEquals(10, issue.getTotalOccurrences());
+        assertEquals(3, issue.getPendingOccurrences());
+    }
+
+    @Test
+    void acknowledgeResetsPendingOccurrences() {
+        assertNull(issue.getAcknowledgedAt());
+        issue = issue.withDetectedAt(LocalDateTime.now()).withAcknowledged(true);
+        LocalDateTime acknowledgedAt = issue.getAcknowledgedAt();
+        assertNotNull(acknowledgedAt);
+        assertEquals(2, issue.getTotalOccurrences());
+        assertEquals(0, issue.getPendingOccurrences());
+        issue = issue.merge(Issue.create(Issue.Type.CONNECTIVITY, "Test"));
+        assertFalse(issue.isAcknowledged());
+        assertEquals(acknowledgedAt, issue.getAcknowledgedAt());
+        assertEquals(3, issue.getTotalOccurrences());
+        assertEquals(1, issue.getPendingOccurrences());
     }
 
     @Test

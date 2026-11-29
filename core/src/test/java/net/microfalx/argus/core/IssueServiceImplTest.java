@@ -46,7 +46,8 @@ class IssueServiceImplTest {
         cache.register();
 
         assertEquals(2, issueService.getActiveIssues().size());
-        assertEquals(2, issueService.getIssue(database.getId()).getOccurrences());
+        assertEquals(2, issueService.getIssue(database.getId()).getTotalOccurrences());
+        assertEquals(2, issueService.getIssue(database.getId()).getPendingOccurrences());
 
         assertTrue(issueService.acknowledgeIssue(database.getId()));
         assertFalse(issueService.acknowledgeIssue(database.getId()));
@@ -56,7 +57,9 @@ class IssueServiceImplTest {
         Issue stored = issueService.getIssue(database.getId());
         assertNotNull(stored);
         assertTrue(stored.isAcknowledged());
-        assertEquals(2, stored.getOccurrences());
+        assertEquals(2, stored.getTotalOccurrences());
+        assertEquals(0, stored.getPendingOccurrences());
+        assertNotNull(stored.getAcknowledgedAt());
 
         assertEquals(1, issueService.acknowledgeIssues());
         assertTrue(issueService.getActiveIssues().isEmpty());
@@ -73,7 +76,8 @@ class IssueServiceImplTest {
 
         Issue active = issueService.getIssue(database.getId());
         assertFalse(active.isAcknowledged());
-        assertEquals(2, active.getOccurrences());
+        assertEquals(2, active.getTotalOccurrences());
+        assertEquals(1, active.getPendingOccurrences());
         assertEquals(1, issueService.getActiveIssues().size());
     }
 
@@ -112,9 +116,10 @@ class IssueServiceImplTest {
 
         assertEquals(2, issueService.getActiveAlerts().size());
         Alert warn = issueService.getAlert("warn");
-        assertEquals(2, warn.getTotalEventCount());
-        assertEquals(2, warn.getPendingEventCount());
+        assertEquals(2, warn.getTotalOccurrences());
+        assertEquals(2, warn.getPendingOccurrences());
         assertFalse(warn.isAcknowledged());
+        assertNull(warn.getAcknowledgedAt());
 
         assertTrue(issueService.acknowledgeAlert("warn"));
         assertFalse(issueService.acknowledgeAlert("warn"));
@@ -124,7 +129,8 @@ class IssueServiceImplTest {
         Alert stored = issueService.getAlert("warn");
         assertNotNull(stored);
         assertTrue(stored.isAcknowledged());
-        assertEquals(0, stored.getPendingEventCount());
+        assertEquals(0, stored.getPendingOccurrences());
+        assertNotNull(stored.getAcknowledgedAt());
 
         assertEquals(1, issueService.acknowledgeAlerts());
         assertTrue(issueService.getActiveAlerts().isEmpty());
@@ -140,8 +146,9 @@ class IssueServiceImplTest {
 
         Alert active = issueService.getAlert("warn");
         assertFalse(active.isAcknowledged());
-        assertEquals(2, active.getTotalEventCount());
-        assertEquals(1, active.getPendingEventCount());
+        assertNotNull(active.getAcknowledgedAt());
+        assertEquals(2, active.getTotalOccurrences());
+        assertEquals(1, active.getPendingOccurrences());
         assertEquals(1, issueService.getActiveAlerts().size());
     }
 

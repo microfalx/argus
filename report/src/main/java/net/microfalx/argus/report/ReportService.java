@@ -163,7 +163,7 @@ public class ReportService extends AbstractService implements Initializable {
      * @return the number of issues
      */
     public int getIssueCount(Issue.Severity severity) {
-        return (int) getIssues().stream().filter(issue -> issue.getSeverity().ordinal() == severity.ordinal()).mapToLong(Issue::getOccurrences).sum();
+        return (int) getIssues().stream().filter(issue -> issue.getSeverity().ordinal() == severity.ordinal()).mapToLong(Issue::getTotalOccurrences).sum();
     }
 
     /**

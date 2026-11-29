@@ -74,14 +74,30 @@
     return h('span', { class: 'argus-badge ' + severityClass(severity) }, label(severity));
   }
 
+  // A header group: one cell spanning its columns in the first header row, its columns in the second.
+  var OCCURRENCES_HEADER = { label: 'Occurrences', columns: ['Pending', 'Total'] };
+
+  function occurrenceCells(h, item) {
+    return [
+      h('td', { class: 'argus-num' }, String(item.pendingOccurrences)),
+      h('td', { class: 'argus-num' }, String(item.totalOccurrences)),
+    ];
+  }
+
+  // When the entry was last acknowledged ("Never" until the first acknowledgement), the exact time as a tooltip.
+  function acknowledgedCell(h, item) {
+    return h('td', { title: item.acknowledgedAt || '' }, item.acknowledgedAge || 'Never');
+  }
+
   // Per-type configuration: endpoint, titles and how one entry is rendered as a table row.
+  // A header is either a column label or a group (see OCCURRENCES_HEADER).
   var TYPES = {
     issues: {
       endpoint: 'issues',
       title: 'Issues',
       singular: 'issue',
       empty: 'No active issues',
-      headers: ['Severity', 'Type', 'Module', 'Issue', 'Occurrences', 'Last Detected', ''],
+      headers: ['Severity', 'Type', 'Module', 'Issue', OCCURRENCES_HEADER, 'Last Detected', 'Last Acknowledged', ''],
       cells: function (h, issue) {
         return [
           h('td', badge(h, issue.severity)),
@@ -91,9 +107,10 @@
             h('div', { class: 'argus-title' }, issue.name),
             issue.description ? h('div', { class: 'argus-sub' }, issue.description) : null,
           ]),
-          h('td', { class: 'argus-num' }, String(issue.occurrences)),
+        ].concat(occurrenceCells(h, issue), [
           h('td', { title: issue.lastDetectedAt }, issue.age || '-'),
-        ];
+          acknowledgedCell(h, issue),
+        ]);
       },
     },
     alerts: {
@@ -101,15 +118,16 @@
       title: 'Alerts',
       singular: 'alert',
       empty: 'No pending alerts',
-      headers: ['Severity', 'Failure', 'Message', 'Events (Pending / Total)', 'Last Event', ''],
+      headers: ['Severity', 'Failure', 'Message', OCCURRENCES_HEADER, 'Last Event', 'Last Acknowledged', ''],
       cells: function (h, alert) {
         return [
           h('td', badge(h, alert.severity)),
           h('td', { title: alert.failureClass }, alert.failureType || '-'),
           h('td', { class: 'argus-wrap' }, h('div', { class: 'argus-title' }, alert.message || '-')),
-          h('td', { class: 'argus-num' }, String(alert.pendingEventCount) + ' / ' + String(alert.totalEventCount)),
+        ].concat(occurrenceCells(h, alert), [
           h('td', { title: alert.modifiedAt }, alert.age || '-'),
-        ];
+          acknowledgedCell(h, alert),
+        ]);
       },
     },
   };
@@ -191,16 +209,22 @@
         } else if (vm.items.length === 0) {
           table = h('div', { class: 'argus-empty' }, type.empty);
         } else {
+          // Two header rows: plain columns span both rows, a group spans its columns in the first row
+          // and lists them in the second.
+          var topRow = [];
+          var subRow = [];
+          type.headers.forEach(function (header) {
+            if (typeof header === 'string') {
+              topRow.push(h('th', { rowspan: 2 }, header));
+            } else {
+              topRow.push(h('th', { colspan: header.columns.length, class: 'argus-group' }, header.label));
+              header.columns.forEach(function (column) {
+                subRow.push(h('th', { class: 'argus-num' }, column));
+              });
+            }
+          });
           table = h('table', { class: 'argus-table' }, [
-            h(
-              'thead',
-              h(
-                'tr',
-                type.headers.map(function (header) {
-                  return h('th', header);
-                }),
-              ),
-            ),
+            h('thead', [h('tr', topRow), h('tr', subRow)]),
             h(
               'tbody',
               vm.items.map(function (item) {

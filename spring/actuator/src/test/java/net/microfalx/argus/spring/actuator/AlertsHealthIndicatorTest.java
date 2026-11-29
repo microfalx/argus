@@ -37,7 +37,7 @@ class AlertsHealthIndicatorTest {
         Health health = new AlertsHealthIndicator(() -> issueService).health();
 
         assertThat(health.getStatus()).isEqualTo(HealthHealthIndicator.IMPACTED);
-        assertThat(health.getDetails()).containsEntry("count", 2).containsEntry("pendingEvents", 2L);
+        assertThat(health.getDetails()).containsEntry("count", 2).containsEntry("pendingOccurrences", 2L);
         @SuppressWarnings("unchecked")
         List<AlertMetadata> items = (List<AlertMetadata>) health.getDetails().get("items");
         assertThat(items).extracting(AlertMetadata::getId).containsExactly("e1", "w1");
@@ -54,7 +54,7 @@ class AlertsHealthIndicatorTest {
     static Alert alert(String id, LoggerEvent.Level level, boolean acknowledged) {
         return Alert.builder().id(id).message("Message " + id).level(level).acknowledged(acknowledged)
                 .createdAt(System.currentTimeMillis()).modifiedAt(System.currentTimeMillis())
-                .totalEventCount(1).pendingEventCount(acknowledged ? 0 : 1)
+                .totalOccurrences(1).pendingOccurrences(acknowledged ? 0 : 1)
                 .failureStackTrace("stack").build();
     }
 }

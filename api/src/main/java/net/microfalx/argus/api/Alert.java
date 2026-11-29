@@ -31,9 +31,10 @@ public class Alert implements Identifiable<String>, Nameable, Timestampable<Loca
     private volatile long createdAt;
     private volatile long modifiedAt;
 
-    private volatile int totalEventCount;
-    private volatile int pendingEventCount;
+    private volatile int totalOccurrences;
+    private volatile int pendingOccurrences;
     private volatile boolean acknowledged;
+    private volatile long acknowledgedAt;
 
     private volatile String failureClass;
     private volatile String failureType;
@@ -69,6 +70,24 @@ public class Alert implements Identifiable<String>, Nameable, Timestampable<Loca
         return TimeUtils.toLocalDateTime(modifiedAt);
     }
 
+    /**
+     * Returns when the alert was last acknowledged.
+     *
+     * @return the timestamp, {@code null} if the alert was never acknowledged
+     */
+    public LocalDateTime getAcknowledgedAt() {
+        return acknowledgedAt > 0 ? TimeUtils.toLocalDateTime(acknowledgedAt) : null;
+    }
+
+    /**
+     * Acknowledges the alert, which resets the pending occurrences and records the acknowledgement time.
+     */
+    public synchronized void acknowledge() {
+        acknowledged = true;
+        acknowledgedAt = System.currentTimeMillis();
+        pendingOccurrences = 0;
+    }
+
     public enum Severity {
         INFO,
         WARN,
@@ -99,7 +118,7 @@ public class Alert implements Identifiable<String>, Nameable, Timestampable<Loca
         }
         failureStackTrace = event.getExceptionStackTrace();
         acknowledged = false;
-        totalEventCount++;
-        pendingEventCount++;
+        totalOccurrences++;
+        pendingOccurrences++;
     }
 }

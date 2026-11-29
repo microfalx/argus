@@ -59,7 +59,7 @@ public class AlertsHealthIndicator extends AbstractHealthIndicator {
         }
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("count", alerts.size());
-        details.put("pendingEvents", alerts.stream().mapToLong(Alert::getPendingEventCount).sum());
+        details.put("pendingOccurrences", alerts.stream().mapToLong(Alert::getPendingOccurrences).sum());
         if (severity != null) details.put("severity", severity.name());
         details.put("severities", severities);
         details.put("items", alerts.stream().limit(MAX_ITEMS).map(AlertMetadata::of).toList());

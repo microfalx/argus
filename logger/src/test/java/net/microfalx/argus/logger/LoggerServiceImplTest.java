@@ -79,7 +79,7 @@ class LoggerServiceImplTest {
         assertNotNull(alert);
         assertEquals(id, alert.getId());
         assertFalse(alert.isAcknowledged());
-        assertEquals(1, alert.getPendingEventCount());
+        assertEquals(1, alert.getPendingOccurrences());
     }
 
     @Test
@@ -96,7 +96,7 @@ class LoggerServiceImplTest {
         Alert alert = IssueService.getInstance().getAlert(id);
         assertNotNull(alert);
         assertTrue(alert.isAcknowledged());
-        assertEquals(0, alert.getPendingEventCount());
+        assertEquals(0, alert.getPendingOccurrences());
     }
 
     @Test

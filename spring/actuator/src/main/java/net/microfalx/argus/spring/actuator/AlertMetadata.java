@@ -28,11 +28,13 @@ public class AlertMetadata extends IdentityAware<String> {
     private String message;
     private Alert.Severity severity;
     private boolean acknowledged;
-    private int totalEventCount;
-    private int pendingEventCount;
+    private int totalOccurrences;
+    private int pendingOccurrences;
     private LocalDateTime createdAt;
     private LocalDateTime modifiedAt;
     private String age;
+    private LocalDateTime acknowledgedAt;
+    private String acknowledgedAge;
     private String failureClass;
     private String failureType;
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -61,8 +63,8 @@ public class AlertMetadata extends IdentityAware<String> {
         metadata.message = alert.getMessage();
         metadata.severity = severityOf(alert);
         metadata.acknowledged = alert.isAcknowledged();
-        metadata.totalEventCount = alert.getTotalEventCount();
-        metadata.pendingEventCount = alert.getPendingEventCount();
+        metadata.totalOccurrences = alert.getTotalOccurrences();
+        metadata.pendingOccurrences = alert.getPendingOccurrences();
         metadata.createdAt = alert.getCreatedAt();
         metadata.modifiedAt = alert.getModifiedAt();
         metadata.failureClass = alert.getFailureClass();
@@ -70,6 +72,10 @@ public class AlertMetadata extends IdentityAware<String> {
         if (stackTrace) metadata.failureStackTrace = alert.getFailureStackTrace();
         if (metadata.modifiedAt != null) {
             metadata.age = formatElapsed(Duration.between(metadata.modifiedAt, LocalDateTime.now()));
+        }
+        metadata.acknowledgedAt = alert.getAcknowledgedAt();
+        if (metadata.acknowledgedAt != null) {
+            metadata.acknowledgedAge = formatElapsed(Duration.between(metadata.acknowledgedAt, LocalDateTime.now()));
         }
         return metadata;
     }

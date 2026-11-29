@@ -56,14 +56,14 @@ public class LoggerProvider extends AbstractFragmentProvider {
         Chart.PieChart<Integer> chart = new Chart.PieChart<>(id, "Levels");
         chart.getLegend().setShow(false);
         trendHelper.aggregateInt(getPendingAlerts(), e -> reportHelper.toLabel(e.getLevel()),
-                Alert::getPendingEventCount).forEach(chart::add);
+                Alert::getPendingOccurrences).forEach(chart::add);
         return chart;
     }
 
     public Chart.PieChart<Integer> getAlertFailureTypePieChart(String id) {
         Chart.PieChart<Integer> chart = new Chart.PieChart<>(id, "Failure Types");
         chart.getLegend().setShow(false);
-        trendHelper.aggregateInt(getPendingAlerts(), Alert::getFailureType, Alert::getPendingEventCount)
+        trendHelper.aggregateInt(getPendingAlerts(), Alert::getFailureType, Alert::getPendingOccurrences)
                 .forEach(chart::add);
         return chart;
     }
