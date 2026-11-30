@@ -104,8 +104,8 @@
         <td class="text-nowrap" th:text="${helper.toLabel(issue.type)}"></td>
         <td class="text-nowrap" th:text="${helper.toLabel(issue.severity)}"></td>
         <td class="text-nowrap" th:text="${helper.toDisplay(issue.module)}"></td>
-        <td th:replace="~{fragments/issues :: subject(${issue.name}, ${issue.description}, ${issue.getAttributesDescription()})}"></td>
-        <td th:replace="~{fragments/issues :: tracking(${issue})}"></td>
+        <td th:replace="~{fragments/health :: subject(${issue.name}, ${issue.description}, ${issue.getAttributesDescription()})}"></td>
+        <td th:replace="~{fragments/health :: tracking(${issue})}"></td>
     </tr>
     </tbody>
 </table>
@@ -131,8 +131,8 @@
     <tr th:each="alert : ${alerts}">
         <td class="text-nowrap" th:title="${alert.failureClass}" th:text="${helper.toDisplay(alert.failureType)}"></td>
         <td class="text-nowrap" th:text="${helper.toLabel(alert.severity)}"></td>
-        <td th:replace="~{fragments/issues :: subject(${alert.message}, null, null)}"></td>
-        <td th:replace="~{fragments/issues :: tracking(${alert})}"></td>
+        <td th:replace="~{fragments/health :: subject(${alert.message}, null, null)}"></td>
+        <td th:replace="~{fragments/health :: tracking(${alert})}"></td>
     </tr>
     </tbody>
 </table>
