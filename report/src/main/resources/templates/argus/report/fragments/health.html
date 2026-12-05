@@ -81,6 +81,34 @@
     </div>
 </div>
 
+<!--/* Degradations in the report interval: resource, then its degraded groups, then the degraded items of each group. */-->
+<table th:fragment="degradations_table(degradations)" class="table table-hover">
+    <thead class="table-light">
+    <tr>
+        <th scope="col" style="width:85%">Resource / Group / Item</th>
+        <th scope="col" class="text-end" style="width:15%">Degradations</th>
+    </tr>
+    </thead>
+    <tbody>
+    <th:block th:each="resource : ${degradations}">
+        <tr>
+            <td class="fw-bold" th:text="${resource.name()}"></td>
+            <td class="text-end fw-bold" th:text="${helper.formatNumber(resource.count())}"></td>
+        </tr>
+        <th:block th:each="group : ${resource.groups()}">
+            <tr>
+                <td style="padding-left:24px" th:text="${group.name()}"></td>
+                <td class="text-end" th:text="${helper.formatNumber(group.count())}"></td>
+            </tr>
+            <tr th:each="item : ${group.items()}">
+                <td class="text-secondary" style="padding-left:48px" th:text="${item.name()}"></td>
+                <td class="text-end text-secondary" th:text="${helper.formatNumber(item.count())}"></td>
+            </tr>
+        </th:block>
+    </th:block>
+    </tbody>
+</table>
+
 <table th:fragment="issues_table(issues)" class="table table-hover datatable">
     <thead class="table-light">
     <tr>

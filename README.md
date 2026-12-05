@@ -190,6 +190,52 @@ chooses to register for its external dependencies. Every resource carries a read
 can nest child **instances** (e.g. a clustered service's individual replicas, or a database's read replicas)
 so a single `Resource` can represent both an individual instance and the aggregate of a whole fleet.
 
+### Degradations
+
+A health score describes the present. Once a resource recovers, the evidence of what went wrong is gone
+from it. A [`Health.Degradation`](api/src/main/java/net/microfalx/argus/api/Health.java) keeps that history:
+an immutable, point-in-time digest of a `Health` that is recorded whenever a resource is **not healthy**, so
+the "bad" moments of each resource survive the recovery and can be counted and reported on later.
+
+A degradation holds:
+
+* a unique id and a timestamp (`Timestampable<LocalDateTime>`, the time the health was calculated);
+* the `Health.Type` and the overall score (and therefore its `Health.Severity`);
+* the score of every **top-level group**, in group order;
+* the **N lowest-scoring items** with issues (3 by default), ordered worst first. Each item keeps its
+  name, group, score, value and description, but not its trend or thresholds, so a degradation stays small.
+
+A degradation is independent of what it describes: it carries no resource type and no reference to the
+`Health` it came from (create one with `Health.toDegradation()` or `Health.Degradation.create(health, maxItems)`).
+The resource type comes from **where it is stored**: `HealthService` keeps a separate store for each
+`Resource.Type` (`health_degradation_service`, `health_degradation_server`, ...).
+
+How degradations are recorded:
+
+* every time `HealthService` calculates the health of a resource type, it records a degradation if the score
+  is below `Health.WARNING`;
+* health is recalculated every few seconds, so to avoid flooding the store a new degradation is recorded for
+  a resource type only when the **severity changes** or **5 minutes** have passed since the last one. One
+  degradation is therefore a throttled sample of an unhealthy period, not one entry per health update;
+* the tracking resets once the resource is back to healthy, so the next bad period is recorded right away;
+* degradations are kept for **30 days**.
+
+Query them by resource type, optionally within a time interval:
+
+```java
+HealthService healthService = HealthService.getInstance();
+Collection<Health.Degradation> all = healthService.getDegradations(Resource.Type.SERVER);
+Collection<Health.Degradation> lastDay = healthService.getDegradations(Resource.Type.SERVER,
+        LocalDateTime.now().minusDays(1), LocalDateTime.now());
+```
+
+The [HTML report](#html-report) uses degradations in two ways (see the Summary and Health fragments):
+
+* it **counts** the degradations of its reporting interval per resource, per group and per item;
+* it **explains the trend**: each bar of a resource's score sparkline shows, as a tooltip, the degradation
+  report for that point in time (the group scores and the lowest-scoring items behind the score), so a dip in
+  the trend can be explained without leaving the report.
+
 ### Issues and alerts
 
 Argus distinguishes between two ways a problem can surface:
@@ -319,13 +365,41 @@ encrypted into a zip before being sent.
 
 Current sections, in display order:
 
-1. **Summary** — headline numbers for the reporting interval, which includes the summary of the health, Issue Types, Pending Alerts and the state of the application services.
+1. **Summary** — headline numbers for the reporting interval, which includes the summary of the health, the health degradations, Issue Types, Pending Alerts and the state of the application services.
 
    ![Report – Summary fragment](docs/images/report-section-summary.png "The report's Summary fragment: headline counters for the reporting interval (issues by severity, resource/service counts, ...)")
 
 2. **Health** — the service and server `Resource`s with their computed `Health`.
 
    ![Report – Health fragment](docs/images/report-section-health.png "The report's Health fragment, showing the SERVICE and SERVER resources with their health score, severity and the group/item breakdown behind it")
+
+   Both the Summary (the body of the report email) and the Health fragment include a **Degradations**
+   table when any [degradations](#degradations) were recorded during the reporting interval. The table counts
+   them at three levels:
+
+   | Level    | Counts                                                                       |
+   |----------|------------------------------------------------------------------------------|
+   | Resource | degradations recorded for the resource (e.g. *Server (host-01)*)             |
+   | Group    | degradations in which the top-level group scored below `Health.WARNING`      |
+   | Item     | degradations in which the item was among the lowest-scoring items            |
+
+   Groups and items are sorted by count, highest first, so the parts of a resource that degrade most often
+   come first. Item counts only include items that made a degradation's lowest-scoring list (3 by
+   default), so they show *what* degrades most often rather than every item that was ever below
+   `WARNING`.
+
+   The score trend of each resource (the bar sparkline next to the resource name) is also backed by
+   degradations: hovering a bar shows a tooltip with the **degradation report** for that score, with the
+   score of each top-level group and the lowest-scoring items (`Group/Item: score (description)`), each
+   marked with its severity. Bars where the resource was healthy have no degradation, so they have no report.
+   The counts tell you *how often* a resource degraded in the interval, and the tooltips tell you *why* it
+   degraded at a given moment.
+
+   <!-- TODO: add screenshot docs/images/report-section-degradations.png -->
+   ![Report – Degradations](docs/images/report-section-degradations.png "The Degradations table in the Summary/Health fragment: number of degradations in the reporting interval per resource, per health group and per item")
+
+   <!-- TODO: add screenshot docs/images/report-section-health-trend-tooltip.png -->
+   ![Report – Health trend tooltip](docs/images/report-section-health-trend-tooltip.png "A resource's score sparkline with a bar hovered, showing the degradation report (group scores and lowest-scoring items) for that score as a tooltip")
 
 3. **Services** — registered services/resources, their metadata and core metrics (memory, events, tasks, etc).
 

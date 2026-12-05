@@ -15,10 +15,10 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static java.util.Collections.unmodifiableMap;
 import static net.microfalx.lang.ArgumentUtils.requireNonNull;
 import static net.microfalx.lang.ArgumentUtils.requireNotEmpty;
-import static net.microfalx.lang.CollectionUtils.immutableCollection;
-import static net.microfalx.lang.CollectionUtils.immutableSet;
+import static net.microfalx.lang.CollectionUtils.*;
 import static net.microfalx.lang.FormatterUtils.formatNumber;
 import static net.microfalx.lang.StringUtils.EMPTY_STRING;
 import static net.microfalx.lang.StringUtils.toIdentifier;
@@ -931,6 +931,14 @@ public final class Health extends IdentityAware<String> implements Timestampable
                     .withThresholds(thresholds);
         }
 
+        /**
+         * Creates an empty item, used for serialization.
+         */
+        private Item() {
+            this.score = NA;
+            this.value = 0;
+        }
+
         private Item(String name, float score) {
             this(name, score, Float.MIN_VALUE);
         }
@@ -1114,11 +1122,16 @@ public final class Health extends IdentityAware<String> implements Timestampable
         }
 
         /**
-         * Creates a copy without the (mutable, potentially large) trend, used for snapshots.
+         * Creates a copy suitable for snapshots (persisted): without the (mutable, potentially large) trend and
+         * without the thresholds (configuration, not needed to describe the item).
+         * <p>
+         * The group is resolved before dropping the thresholds, so it is not lost.
          */
-        private Item withoutTrend() {
+        private Item forSnapshot() {
             Item copy = (Item) copy();
+            copy.group = getGroup().orElse(null);
             copy.trend = null;
+            copy.thresholds = null;
             return copy;
         }
 
@@ -1180,6 +1193,18 @@ public final class Health extends IdentityAware<String> implements Timestampable
             return new Degradation(health, maxItems);
         }
 
+        /**
+         * Creates an empty degradation, used for serialization.
+         */
+        private Degradation() {
+            this.id = null;
+            this.type = null;
+            this.score = 0;
+            this.createdAt = null;
+            this.groups = null;
+            this.items = null;
+        }
+
         private Degradation(Health health, int maxItems) {
             this.id = IdGenerator.get().nextAsString();
             this.type = health.getType();
@@ -1189,8 +1214,28 @@ public final class Health extends IdentityAware<String> implements Timestampable
             health.groups.values().stream()
                     .sorted(Comparator.comparingInt(g -> g.order))
                     .forEach(g -> groupScores.put(g.getName(), g.getScore()));
-            this.groups = Collections.unmodifiableMap(groupScores);
-            this.items = health.getWorstItems(maxItems).stream().map(Item::withoutTrend).toList();
+            // keep mutable (Kryo friendly) collections internally, immutability is enforced by the getters
+            this.groups = groupScores;
+            this.items = health.getWorstItems(maxItems).stream().map(Item::forSnapshot)
+                    .collect(Collectors.toCollection(ArrayList::new));
+        }
+
+        /**
+         * Returns the score of each top level group, keyed by group name, in group order.
+         *
+         * @return a non-null (unmodifiable) instance
+         */
+        public Map<String, Float> getGroups() {
+            return immutableMap(groups);
+        }
+
+        /**
+         * Returns the lowest scored items (with issues), ordered by score (lowest first).
+         *
+         * @return a non-null (unmodifiable) instance
+         */
+        public List<Item> getItems() {
+            return immutableList(items);
         }
 
         /**

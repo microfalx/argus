@@ -453,7 +453,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
             String id = DEGRADATION_STORE + "_" + t.name().toLowerCase();
             try {
                 return Optional.of(StoreService.getInstance().register(Store.Options.create(id,
-                        "Health Degradation (" + t.name().toLowerCase() + ")")
+                                "Health Degradation (" + t.name().toLowerCase() + ")")
                         .withRetention(DEGRADATION_RETENTION)));
             } catch (Throwable e) {
                 LOGGER.atError().setCause(e).log("Failed to register health degradation store for {}", t);

@@ -1,6 +1,7 @@
 package net.microfalx.argus.api;
 
 import net.microfalx.lang.Nameable;
+import net.microfalx.lang.Serde;
 import net.microfalx.lang.convert.Types;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -302,6 +303,20 @@ class HealthTest {
         Assertions.assertThat(deserializedHealth.getId()).isEqualTo(health.getId());
         Assertions.assertThat(deserializedHealth.getGroups().size()).isEqualTo(health.getGroups().size());
         Assertions.assertThat(deserializedHealth.getReport()).isEqualTo(health.getReport());
+    }
+
+    @Test
+    void serializationDegradation() {
+        Health health = new Health("server");
+        health.update("CPU", "Usage", 2);
+        health.update("Memory", "Heap", 5);
+        health.update(Health.Item.create(Thresholds.create("Disk Usage", 70, 90), 95).withGroup("Disk"));
+        Health.Degradation degradation = health.toDegradation();
+        Health.Degradation copy = Serde.deserialize(Serde.serialize(degradation));
+        assertEquals(degradation.getId(), copy.getId());
+        assertEquals(degradation.getGroups(), copy.getGroups());
+        assertEquals(degradation.getItems().size(), copy.getItems().size());
+        assertEquals(degradation.getItems().get(0).getScore(), copy.getItems().get(0).getScore());
     }
 
 }

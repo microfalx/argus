@@ -99,6 +99,7 @@
             <div th:replace="~{health :: cards(false)}"></div>
         </div>
     </div>
+    <div th:replace="~{health :: degradations}"></div>
     <th:block th:if="${issues.size()}">
         <h3 th:replace="~{fragments/utils :: h3_count('Issues', ${issues.size()})}"></h3>
         <div th:replace="~{summary :: render-issues}" ></div>

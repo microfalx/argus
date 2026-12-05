@@ -44,10 +44,18 @@
     </th:block>
 </div>
 
+<div th:fragment="degradations" th:remove="tag">
+    <th:block th:if="${degradationsCount > 0}">
+        <h3 th:replace="~{fragments/utils :: h3_count('Degradations', ${degradationsCount})}"></h3>
+        <table th:replace="~{fragments/health :: degradations_table(${degradations})}"></table>
+    </th:block>
+</div>
+
 <div th:fragment="content" class="container-fluid">
     <div class="row row-cards">
         <div th:replace="~{health :: cards(true)}"></div>
     </div>
+    <div th:replace="~{health :: degradations}"></div>
 </div>
 
 <div th:fragment="code" th:remove="tag">
