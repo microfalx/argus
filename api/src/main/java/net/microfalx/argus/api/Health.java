@@ -8,6 +8,8 @@ import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 
 import java.io.Serial;
+import java.io.Serializable;
+import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -94,6 +96,15 @@ public final class Health extends IdentityAware<String> implements Timestampable
 
     public Health(String id) {
         setId(id);
+    }
+
+    /**
+     * Creates an immutable digest of this health, with the score per group and the lowest scored items.
+     *
+     * @return a non-null instance
+     */
+    public Degradation toDegradation() {
+        return Degradation.create(this);
     }
 
     /**
@@ -1102,9 +1113,93 @@ public final class Health extends IdentityAware<String> implements Timestampable
             ((Item) target).policies = EnumSet.copyOf(policies);
         }
 
+        /**
+         * Creates a copy without the (mutable, potentially large) trend, used for snapshots.
+         */
+        private Item withoutTrend() {
+            Item copy = (Item) copy();
+            copy.trend = null;
+            return copy;
+        }
+
         private void setParent(Group parent) {
             this.group = parent.getBreadcrumbs();
             this.setId(parent.getId() + "." + toIdentifier(getName()));
+        }
+    }
+
+    /**
+     * An immutable, point-in-time digest of a {@link Health}, holding the score of each (top level) group and
+     * the N lowest scored items.
+     * <p>
+     * A degradation is independent of the owner of the health; the {@link HealthService} persists them in a store
+     * dedicated to each {@link Resource.Type resource type}, where they represent the "bad" events of that type.
+     * <p>
+     * The timestamp is a {@link LocalDateTime} (unlike {@link Health}) to be compatible with time-based store queries.
+     */
+    @Getter
+    @ToString
+    public static final class Degradation implements Identifiable<String>, Timestampable<LocalDateTime>, Serializable {
+
+        @Serial private static final long serialVersionUID = -2304789123478213409L;
+
+        private final String id;
+        private final Type type;
+        private final float score;
+        private final LocalDateTime createdAt;
+
+        /**
+         * The score of each top level group, keyed by group name, in group order.
+         */
+        private final Map<String, Float> groups;
+
+        /**
+         * The lowest scored items (with issues), ordered by score (lowest first).
+         */
+        private final List<Item> items;
+
+        /**
+         * Creates a degradation from a health, with a default number of items.
+         *
+         * @param health the health
+         * @return a non-null instance
+         */
+        public static Degradation create(Health health) {
+            return create(health, DEFAULT_WORSE_ITEMS);
+        }
+
+        /**
+         * Creates a degradation from a health.
+         *
+         * @param health   the health
+         * @param maxItems the maximum number of (lowest scored) items to retain
+         * @return a non-null instance
+         */
+        public static Degradation create(Health health, int maxItems) {
+            requireNonNull(health);
+            return new Degradation(health, maxItems);
+        }
+
+        private Degradation(Health health, int maxItems) {
+            this.id = IdGenerator.get().nextAsString();
+            this.type = health.getType();
+            this.score = health.getScore();
+            this.createdAt = health.getModifiedAt().toLocalDateTime();
+            Map<String, Float> groupScores = new LinkedHashMap<>();
+            health.groups.values().stream()
+                    .sorted(Comparator.comparingInt(g -> g.order))
+                    .forEach(g -> groupScores.put(g.getName(), g.getScore()));
+            this.groups = Collections.unmodifiableMap(groupScores);
+            this.items = health.getWorstItems(maxItems).stream().map(Item::withoutTrend).toList();
+        }
+
+        /**
+         * Returns the severity of the score.
+         *
+         * @return a non-null instance
+         */
+        public Severity getSeverity() {
+            return toSeverity(score);
         }
     }
 

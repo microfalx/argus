@@ -3,6 +3,7 @@ package net.microfalx.argus.api;
 import net.microfalx.metrics.SeriesStore;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Set;
 
@@ -83,6 +84,24 @@ public interface HealthService extends net.microfalx.service.api.Service, Health
      * @return a non-null instance
      */
     TrendStatisticalSummary getTrend(net.microfalx.service.api.Service service, net.microfalx.service.api.Service.Metric metric);
+
+    /**
+     * Returns the persisted degradations ("bad" health events) of a given resource type.
+     *
+     * @param type the resource type
+     * @return a non-null collection
+     */
+    Collection<Health.Degradation> getDegradations(Resource.Type type);
+
+    /**
+     * Returns the persisted degradations ("bad" health events) of a given resource type within a time interval.
+     *
+     * @param type  the resource type
+     * @param start the start of the interval, inclusive
+     * @param end   the end of the interval, inclusive
+     * @return a non-null collection
+     */
+    Collection<Health.Degradation> getDegradations(Resource.Type type, LocalDateTime start, LocalDateTime end);
 
     /**
      * Returns the resources of all types.

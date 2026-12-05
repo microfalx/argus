@@ -19,8 +19,13 @@ import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import net.microfalx.registry.Data;
 import net.microfalx.registry.Registry;
 import net.microfalx.service.api.Service;
+import net.microfalx.store.api.Query;
+import net.microfalx.store.api.Store;
+import net.microfalx.store.api.StoreService;
 import net.microfalx.threadpool.Trigger;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -42,6 +47,9 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private static final String REGISTRY_PATH = "/health";
     final static Metrics METRICS = Metrics.of("Support").withGroup("Health");
+    static final String DEGRADATION_STORE = "health_degradation";
+    private static final Duration DEGRADATION_RETENTION = Duration.ofDays(30);
+    private static final Duration DEGRADATION_INTERVAL = ofMinutes(5);
 
     private volatile Collection<HealthContributor> contributors = Collections.emptyList();
     private final Collection<HealthContributor> registeredContributors = new CopyOnWriteArraySet<>();
@@ -65,6 +73,9 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     private final Map<String, TimeWindowStatisticalSummary> serviceTrends = new ConcurrentHashMap<>();
 
     @Getter private final Map<Resource.Type, Health> resourceHealths = new ConcurrentHashMap<>();
+
+    private final Map<Resource.Type, Optional<Store<Health.Degradation, String>>> degradationStores = new ConcurrentHashMap<>();
+    private final Map<Resource.Type, Health.Degradation> lastDegradations = new ConcurrentHashMap<>();
 
     @Override
     public HealthSettings getSettings() {
@@ -133,6 +144,19 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         requireNonNull(metric);
         String key = service.getClass().getName() + "." + metric.name();
         return serviceTrends.computeIfAbsent(key, k -> new TimeWindowStatisticalSummary());
+    }
+
+    @Override
+    public Collection<Health.Degradation> getDegradations(Resource.Type type) {
+        return getDegradations(type, null, null);
+    }
+
+    @Override
+    public Collection<Health.Degradation> getDegradations(Resource.Type type, LocalDateTime start, LocalDateTime end) {
+        requireNonNull(type);
+        return getDegradationStore(type)
+                .map(store -> store.list(Query.<Health.Degradation>builder().start(start).end(end).build()))
+                .orElse(Collections.emptyList());
     }
 
     @Override
@@ -386,7 +410,56 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
             }
             updateTrend(nextHealth, type);
             this.resourceHealths.put(type, nextHealth);
+            recordDegradation(type, nextHealth);
         }
+    }
+
+    /**
+     * Persists a degradation if the resource is not healthy.
+     * <p>
+     * Health is updated every few seconds, so to avoid flooding the store a new degradation is recorded only
+     * when the severity changes or {@link #DEGRADATION_INTERVAL} passed since the last recorded degradation.
+     */
+    void recordDegradation(Resource.Type type, Health health) {
+        float score = health.getScore();
+        if (score == Health.NA || score >= Health.WARNING) {
+            lastDegradations.remove(type);
+            return;
+        }
+        Health.Degradation last = lastDegradations.get(type);
+        if (last != null && last.getSeverity() == health.getSeverity()
+                && last.getCreatedAt().plus(DEGRADATION_INTERVAL).isAfter(LocalDateTime.now())) {
+            return;
+        }
+        Health.Degradation degradation = health.toDegradation();
+        lastDegradations.put(type, degradation);
+        getDegradationStore(type).ifPresent(store -> {
+            try {
+                store.add(degradation);
+            } catch (Throwable e) {
+                LOGGER.debug("Failed to store health degradation '{}' ({}) to internal storage", degradation, type);
+            }
+        });
+    }
+
+    /**
+     * Returns the store holding the degradations of a resource type, registered on first use.
+     *
+     * @param type the resource type
+     * @return the store, empty if the store could not be registered
+     */
+    private Optional<Store<Health.Degradation, String>> getDegradationStore(Resource.Type type) {
+        return degradationStores.computeIfAbsent(type, t -> {
+            String id = DEGRADATION_STORE + "_" + t.name().toLowerCase();
+            try {
+                return Optional.of(StoreService.getInstance().register(Store.Options.create(id,
+                        "Health Degradation (" + t.name().toLowerCase() + ")")
+                        .withRetention(DEGRADATION_RETENTION)));
+            } catch (Throwable e) {
+                LOGGER.atError().setCause(e).log("Failed to register health degradation store for {}", t);
+                return Optional.empty();
+            }
+        });
     }
 
     void updateMetrics() {
