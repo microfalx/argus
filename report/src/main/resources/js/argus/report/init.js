@@ -50,70 +50,46 @@ function initializeTooltips() {
 }
 
 /**
- * Returns the sparkline options for the given type.
- *
- * @param {String} type the type of sparkline ('score' or 'memory')
- * @return {Object} sparkline options
- */
-function getSparklineOptions(type) {
-    if (type === 'score') {
-        return {
-            type: 'bar',
-            chartRangeMin: 1,
-            chartRangeMax: 10,
-            barColor: '#4099ff', // Default color for unmapped values
-            colorMap: {
-                '1:4': '#d63939',
-                '4:7': '#f59f00',
-                '7:10': '#2fb344'
-            },
-            zeroAxis: true
-        };
-    } else if (type === 'memory') {
-        return {
-            type: 'bar',
-            barColor: '#4099ff', // Default color for unmapped values
-            colorMap: {
-                '50000000:1000000000000': '#d63939',
-                '30000000:50000000': '#d55858',
-                '20000000:30000000': '#ef8888',
-                '10000000:20000000': '#f59f00',
-                '5000000:10000000': '#ffb931',
-                '0:5000000': '#2fb344',
-                '0:1000000': '#76c885'
-            },
-            tooltipSuffix: ' bytes',
-            zeroAxis: true
-        };
-    }
-}
-
-/**
  * Initializes the sparklines for the report.
+ *
+ * Each sparkline is an element with the `sparkline-bar` class, carrying the values as a comma separated list
+ * of numbers (the text of the element) and the type of sparkline as a class (`sparkline-score` or
+ * `sparkline-memory`). The sparklines are rendered with ApexCharts (see #renderSparklineChart).
  */
 function initializeSparklines() {
     console.info("Initialize sparklines");
-    const sparklineBarElements = $('.sparkline-bar');
-    const sparklineBars = sparklineBarElements.toArray();
+    const sparklines = $('.sparkline-bar').toArray();
     const delayMs = 10;
 
     function processSparkline(element) {
         const isScore = $(element).hasClass('sparkline-score');
         const isMemory = $(element).hasClass('sparkline-memory');
         if (!(isScore || isMemory)) return;
-        const options = getSparklineOptions(isScore ? 'score' : 'memory');
-        //console.info("Initialize sparkline: ", element);
+        const values = parseSparklineValues(element.textContent);
+        element.textContent = '';
+        if (values.length === 0) return;
         $(element).removeClass('d-none');
-        $(element).sparkline('html', options);
+        const options = {
+            element: element,
+            type: isScore ? 'score' : 'memory',
+            values: values
+        };
+        const height = parseInt(element.style.height, 10);
+        if (height > 0) options.chart = {height: height};
+        renderSparklineChart(options);
     }
 
     function processNextSparkline() {
-        const element = sparklineBars.shift();
+        const element = sparklines.shift();
         if (!element) {
             console.info("Sparklines initialized");
             return;
         }
-        processSparkline(element);
+        try {
+            processSparkline(element);
+        } catch (e) {
+            console.error("Failed to process sparkline for element: ", element, e);
+        }
         window.setTimeout(processNextSparkline, delayMs);
     }
 
