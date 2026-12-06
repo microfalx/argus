@@ -21,19 +21,16 @@
 
     <h3 class="pt-2">Process</h3>
     <div>
-        <div>
-        CPU: <span th:text="${helper.formatPercent(environment.getAverageProcessCpu())}"></span>
+        CPU: <span class="badge text-bg-secondary"><span th:text="${helper.formatPercent(environment.getAverageProcessCpu())}"></span></span>
         , Heap Memory: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessHeapMemory())}"/> of
             <span th:text="${helper.formatBytes(environment.getVirtualMachine().getHeapTotalMemory())}"/></span>
         , Non Heap Memory: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessNonHeapMemory())}"/> of
-        <span th:text="${helper.formatBytes(environment.getVirtualMachine().getNonHeapTotalMemory())}"/>
-        </div>
-        <div>
-            Eden: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessEdenMemory())}"/> of
-            <span th:text="${helper.formatBytes(environment.getVirtualMachine().getEdenMemoryPool().getCapacity())}"/></span>
-            , Tenured: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessTenuredMemory())}"/> of
-            <span th:text="${helper.formatBytes(environment.getVirtualMachine().getTenuredMemoryPool().getCapacity())}"/></span>
-        </div>
+        <span th:text="${helper.formatBytes(environment.getVirtualMachine().getNonHeapTotalMemory())}"/></span>
+
+        Eden: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessEdenMemory())}"/> of
+        <span th:text="${helper.formatBytes(environment.getVirtualMachine().getEdenMemoryPool().getCapacity())}"/></span>
+        , Tenured: <span class="badge text-bg-secondary"><span th:text="${helper.formatBytes(environment.getAverageProcessTenuredMemory())}"/> of
+        <span th:text="${helper.formatBytes(environment.getVirtualMachine().getTenuredMemoryPool().getCapacity())}"/></span>
     </div>
     <div class="container-fluid">
         <div class="row justify-content-start g-2">

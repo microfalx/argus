@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
 
-<div th:fragment="render-alerts-table" class="col-10">
+<div th:fragment="render-alerts-table">
     <table th:replace="~{fragments/health :: alerts_table(${pendingAlerts})}"></table>
 </div>
 
@@ -31,10 +31,14 @@
 
 <div th:fragment="render-alerts">
     <div class="container-fluid">
-        <div class="row justify-content-start g-2">
+        <div class="row">
             <div th:replace="~{summary :: render-alerts-table}" ></div>
+        </div>
+        <div class="row">
             <div class="col-2">
                 <div id="summary_alerts_level_pie"></div>
+            </div>
+            <div class="col-2">
                 <div id="summary_alerts_failure_type_pie"></div>
             </div>
         </div>
@@ -43,10 +47,14 @@
 
 <div th:fragment="render-failed-tasks">
     <div class="container-fluid">
-        <div class="row justify-content-start g-2">
+        <div class="row">
             <div th:replace="~{summary :: render-failed-tasks-table}" ></div>
+        </div>
+        <div class="row">
             <div class="col-2">
                 <div id="summary_failed_tasks_name_pie"></div>
+            </div>
+            <div class="col-2">
                 <div id="summary_failed_tasks_failure_type_pie"></div>
             </div>
         </div>
