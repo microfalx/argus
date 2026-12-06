@@ -6,9 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${application.name}"></title>
     <th:block th:if="${useCdn}">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@latest/dist/css/tabler.min.css">
-        <link rel="stylesheet" href="https://cdn.datatables.net/2.2.1/css/dataTables.bootstrap5.css"/>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"/>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
+        <link rel="stylesheet" href="https://cdn.datatables.net/3.1.6/css/dataTables.bootstrap5.css"/>
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css"/>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/apexcharts/8.10.0/apexcharts.min.css"/>
     </th:block>
     <style th:unless="${useCdn}" th:utext="${css}">
@@ -116,11 +116,11 @@
 
 <div th:fragment="code" th:remove="tag">
     <th:block th:if="${report.isDynamic()}">
-        <script src="https://code.jquery.com/jquery-3.7.1.js"></script>
+        <script src="https://code.jquery.com/jquery-4.1.0.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-sparklines/2.1.2/jquery.sparkline.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/@tabler/core@latest/dist/js/tabler.min.js"></script>
-        <script src="https://cdn.datatables.net/2.2.1/js/dataTables.js"></script>
-        <script src="https://cdn.datatables.net/2.2.1/js/dataTables.bootstrap5.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/js/tabler.min.js"></script>
+        <script src="https://cdn.datatables.net/3.1.6/js/dataTables.js"></script>
+        <script src="https://cdn.datatables.net/3.1.6/js/dataTables.bootstrap5.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/apexcharts/8.10.0/apexcharts.min.js"></script>
     </th:block>
 
