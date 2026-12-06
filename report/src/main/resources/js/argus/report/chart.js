@@ -363,6 +363,7 @@ function dateTimeFormatter(value) {
 function renderChart(options) {
     let queue = window._chartQueue = window._chartQueue || [];
     queue.push(options);
+    console.info("Initialize chart :", options.id, " type: ", options.chart ? options.chart.type : "unknown");
     if (!window._chartProcessing) {
         window._chartProcessing = true;
         $(document).ready(function () {
@@ -402,6 +403,8 @@ function doRenderChart(options) {
         setTimeout(function () {
             chart.render();
         }, delayMs);
+    } else {
+        console.warn("Failed to find chart element with id: ", id);
     }
     renderNextChart();
 }
