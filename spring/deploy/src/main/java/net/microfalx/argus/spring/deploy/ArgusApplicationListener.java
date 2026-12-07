@@ -4,6 +4,10 @@ import net.microfalx.argus.api.HealthService;
 import net.microfalx.argus.api.HealthSettings;
 import net.microfalx.argus.api.LoggerService;
 import net.microfalx.argus.api.LoggerSettings;
+import net.microfalx.lang.JvmUtils;
+import net.microfalx.resource.FileResource;
+import net.microfalx.resource.ResourceException;
+import net.microfalx.resource.ResourceFactory;
 import net.microfalx.service.api.ServiceLocator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +22,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.StandardEnvironment;
 
+import java.io.File;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,6 +34,7 @@ import static net.microfalx.lang.StringUtils.isNotEmpty;
  * Wires the Argus services into the SBA application so it monitors itself, the same way Bootstrap does it for
  * its applications:
  * <ul>
+ *     <li>sets up the JVM directories (variable, cache, temporary) under a single variable directory</li>
  *     <li>registers the logger service early (lazy mode), so logs are captured, counted and turned into alerts</li>
  *     <li>configures the health report token</li>
  *     <li>marks the service locator ready once the application started</li>
@@ -47,10 +53,24 @@ public class ArgusApplicationListener implements ApplicationListener<SpringAppli
      */
     static final String REPORT_TOKEN_PROPERTY = "argus.report.token";
 
+    /**
+     * The directory where the SBA stores its data (maps to the {@code SBA_VAR_DIRECTORY} environment variable);
+     * if not set, the default JVM variable directory is used.
+     */
+    static final String VAR_DIRECTORY_PROPERTY = "sba.var.directory";
+
+    private static final String TRANSIENT_DIRECTORY_NAME = "tmp";
+
+    private File initialVariableDirectory;
+    private File initialTemporaryDirectory;
+    private File persistedDirectory;
+    private File transientDirectory;
+
     @Override
     public void onApplicationEvent(SpringApplicationEvent event) {
         if (event instanceof ApplicationEnvironmentPreparedEvent environmentPreparedEvent) {
             initializeOpenActuator(environmentPreparedEvent.getEnvironment());
+            initializeDirectories(environmentPreparedEvent.getEnvironment());
             initializeLoggers(environmentPreparedEvent.getEnvironment());
         } else if (event instanceof ApplicationStartedEvent startedEvent) {
             initializeServices(startedEvent.getApplicationContext().getEnvironment());
@@ -80,6 +100,43 @@ public class ArgusApplicationListener implements ApplicationListener<SpringAppli
         }
     }
 
+    /**
+     * Same as Bootstrap's {@code ResourceService}: the variable directory holds persisted data (JVM variable &
+     * cache directories, resource workspace) and a subdirectory of it holds transient data (temporary files).
+     * <p>
+     * Runs before the logger service is registered, so the logger stores are created under the variable directory;
+     * the directories are logged once the application started (SLF4J is not usable yet).
+     */
+    private void initializeDirectories(Environment environment) {
+        initialVariableDirectory = JvmUtils.getVariableDirectory();
+        initialTemporaryDirectory = JvmUtils.getTemporaryDirectory();
+        String varDirectory = environment.getProperty(VAR_DIRECTORY_PROPERTY);
+        persistedDirectory = isNotEmpty(varDirectory) ? new File(varDirectory).getAbsoluteFile() : initialVariableDirectory;
+        transientDirectory = new File(persistedDirectory, TRANSIENT_DIRECTORY_NAME);
+        validateDirectory(persistedDirectory);
+        validateDirectory(transientDirectory);
+        JvmUtils.setVariableDirectory(persistedDirectory);
+        JvmUtils.setCacheDirectory(persistedDirectory);
+        ResourceFactory.setWorkspace(FileResource.directory(persistedDirectory));
+        // also changes the JVM temporary directory
+        ResourceFactory.setTemporary(FileResource.directory(transientDirectory));
+    }
+
+    private void validateDirectory(File directory) {
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new ResourceException("Directory " + directory + " cannot be created");
+        }
+    }
+
+    private void logDirectories(Logger logger) {
+        logger.info("Initial JVM directories: home = {}, working = {}, var = {}, tmp = {}", JvmUtils.getHomeDirectory(),
+                JvmUtils.getWorkingDirectory(false), initialVariableDirectory, initialTemporaryDirectory);
+        logger.info("Persisted resources directory {}", persistedDirectory);
+        logger.info("Transient resources directory {}", transientDirectory);
+        logger.info("Final JVM directories: home = {}, working = {}, var = {}, tmp = {}", JvmUtils.getHomeDirectory(),
+                JvmUtils.getWorkingDirectory(false), JvmUtils.getVariableDirectory(), JvmUtils.getTemporaryDirectory());
+    }
+
     private void initializeLoggers(Environment environment) {
         // do not log with SL4J until the logger service is initialized
         ServiceLocator.current().setQuiet(true);
@@ -93,6 +150,7 @@ public class ArgusApplicationListener implements ApplicationListener<SpringAppli
 
     private void initializeServices(Environment environment) {
         Logger logger = LoggerFactory.getLogger(ArgusApplicationListener.class);
+        logDirectories(logger);
         try {
             HealthService healthService = HealthService.getInstance();
             String reportToken = environment.getProperty(REPORT_TOKEN_PROPERTY);
