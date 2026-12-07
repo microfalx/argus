@@ -44,7 +44,8 @@ import java.io.IOException;
  * If no password is configured, security is disabled (everything is accessible) and a warning is logged.
  * <p>
  * The registration endpoint ({@code POST /instances}, {@code DELETE /instances/{id}}) stays open, so any
- * application can register (and deregister) itself without credentials.
+ * application can register (and deregister) itself without credentials. The status endpoint ({@code GET /status})
+ * is also open, so the application can be validated without credentials.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
@@ -105,6 +106,8 @@ public class SecurityConfiguration {
         http.authorizeHttpRequests(requests -> requests
                         .requestMatchers(MATCHER.matcher(adminServer.path("/assets/**"))).permitAll()
                         .requestMatchers(MATCHER.matcher(adminServer.path("/login"))).permitAll()
+                        // used to validate the application (container health checks, load balancers, etc)
+                        .requestMatchers(MATCHER.matcher(HttpMethod.GET, StatusController.PATH)).permitAll()
                         // registration is open to everybody
                         .requestMatchers(MATCHER.matcher(HttpMethod.POST, adminServer.path("/instances"))).permitAll()
                         .requestMatchers(MATCHER.matcher(HttpMethod.DELETE, adminServer.path("/instances/*"))).permitAll()
