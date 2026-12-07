@@ -38,6 +38,7 @@
         <module>core</module>
         <module>actuator</module>
         <module>sba</module>
+        <module>deploy</module>
     </modules>
 
 </project>

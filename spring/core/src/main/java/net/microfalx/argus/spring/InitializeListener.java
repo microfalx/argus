@@ -126,34 +126,37 @@ public class InitializeListener implements ApplicationListener<ApplicationEvent>
     }
 
     private void initializeData() {
-        try {
-            new InitializeData().initialize();
-        } catch (Exception e) {
-            LOGGER.info("Failed to initialize data module, root cause: {}, skipping", getRootCauseDescription(e));
-        }
+        initializeModule("Data", () -> new InitializeData().initialize());
     }
 
     private void initializeJpa() {
-        try {
-            new InitializeJpa().initialize();
-        } catch (Exception e) {
-            LOGGER.info("Failed to initialize JPA module, root cause: {}, skipping", getRootCauseDescription(e));
-        }
+        initializeModule("JPA", () -> new InitializeJpa().initialize());
     }
 
     private void initializeWeb() {
-        try {
-            new InitializeWeb().initialize();
-        } catch (Exception e) {
-            LOGGER.info("Failed to initialize Web module, root cause: {}, skipping", getRootCauseDescription(e));
-        }
+        initializeModule("Web", () -> new InitializeWeb().initialize());
     }
 
     private void initializeSecurity() {
+        initializeModule("Security", () -> new InitializeSecurity().initialize());
+    }
+
+    /**
+     * Initializes an optional module.
+     * <p>
+     * A {@link LinkageError} means the libraries backing the module are not on the classpath (the application does
+     * not use them), which is expected and not a failure.
+     *
+     * @param name        the name of the module
+     * @param initializer the module initializer
+     */
+    private void initializeModule(String name, Runnable initializer) {
         try {
-            new InitializeSecurity().initialize();
+            initializer.run();
+        } catch (LinkageError e) {
+            LOGGER.info("{} is not available ({}), disable {} module", name, e.getMessage(), name);
         } catch (Exception e) {
-            LOGGER.info("Failed to initialize Security, root cause: {}, skipping", getRootCauseDescription(e));
+            LOGGER.info("Failed to initialize {} module, root cause: {}, skipping", name, getRootCauseDescription(e));
         }
     }
 
