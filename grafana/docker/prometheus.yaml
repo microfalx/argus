@@ -11,6 +11,14 @@ scrape_configs:
     static_configs:
       - targets: [prometheus:9090, loki:3100, tempo:3200]
 
+  - job_name: node-exporter
+    static_configs:
+      - targets: [node-exporter:9100]
+
+  - job_name: mysql-exporter
+    static_configs:
+      - targets: [mysql-exporter:9104]
+
   - job_name: docker
     docker_sd_configs:
       - host: http://docker-api:2375

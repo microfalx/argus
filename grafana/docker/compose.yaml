@@ -43,6 +43,30 @@ services:
       - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
     networks: [metrics, observability, docker_api]
 
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    pull_policy: missing
+    restart: unless-stopped
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+    volumes:
+      - /:/host:ro,rslave
+    networks: [observability]
+
+  mysql-exporter:
+    image: prom/mysqld-exporter:v0.17.2
+    pull_policy: missing
+    restart: unless-stopped
+    command:
+      - --mysqld.address=${MYSQL_EXPORTER_ADDRESS:-mysql:3306}
+      - --mysqld.username=${MYSQL_EXPORTER_USER:-prometheus}
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: "${MYSQL_EXPORTER_PASSWORD:-}"
+    networks: [db, metrics, observability]
+
   loki:
     image: grafana/loki:3.7.0
     pull_policy: missing
@@ -90,6 +114,8 @@ networks:
     external: true
   metrics:
     external: true
+  db:
+    external: true  
   observability:
     internal: true
   docker_api:

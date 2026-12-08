@@ -34,6 +34,53 @@ This Docker Compose bundle runs Grafana, Prometheus, Loki, and Tempo on one Linu
 
 4. Open Grafana and sign in as `admin` with the generated password. Grafana applies this file on initial database creation. For an existing Grafana volume, manage the password through Grafana.
 
+## Exporter configuration
+
+Prometheus scrapes Node Exporter and MySQL Exporter over the private `observability` network. Node Exporter reads the Docker host filesystem through a read-only mount. Its network metrics describe the container's network namespace.
+
+### Create the MySQL monitoring account
+
+MySQL Exporter defaults to `mysql:3306`, with user `prometheus` and an empty password. The MySQL container must join the same external Docker network named `db` and be reachable there as `mysql`. Use the port MySQL listens on inside its container. For a Docker port mapping of `9906:3306`, the exporter connects to `mysql:3306`. [Docker Compose networking](https://docs.docker.com/compose/how-tos/networking/)
+
+Run the following as a MySQL administrator. Replace `XXX` with your password and replace the example network and netmask in both statements with the exporter source subnet as seen by MySQL. For a MySQL container on the shared network, find its subnet with `docker network inspect db`.
+
+```sql
+CREATE USER 'prometheus'@'172.20.0.0/255.255.255.0' IDENTIFIED BY 'XXX' WITH MAX_USER_CONNECTIONS 3;
+GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'prometheus'@'172.20.0.0/255.255.255.0';
+```
+
+The exporter uses direct grants. `PROCESS` allows server-wide thread inspection, `REPLICATION CLIENT` allows replication status queries, and `SELECT` lets collectors read statistics and metadata. The upstream grant includes read access to application tables, so keep the account scoped to the exporter source subnet. [MySQL Exporter grants](https://github.com/prometheus/mysqld_exporter/blob/v0.17.2/README.md#required-grants)
+
+Set `MYSQL_EXPORTER_PASSWORD='XXX'` in the Compose `.env` file using the same password. Set `MYSQL_EXPORTER_ADDRESS` or `MYSQL_EXPORTER_USER` there if you use a different address or account. Apply the settings with `docker compose up -d mysql-exporter` and check `mysql_up{job="mysql-exporter"}` in Grafana Explore using Prometheus. A value of `1` confirms the exporter can connect to MySQL.
+
+If the connection fails, check that both containers appear in `docker network inspect db`. Run `docker run --rm --network db busybox nc -z -w 3 mysql 3306` to test DNS and the MySQL TCP port from that network. Check `docker compose logs --tail=50 mysql-exporter` after a scrape. An unknown hostname points to the network or service alias, a refused TCP connection points to the listener or port, and a MySQL access-denied error points to the credentials or account host restriction.
+
+If MySQL returns error 1524 (`Plugin 'mysql_native_password' is not loaded`), look up the exact account host as a MySQL administrator and migrate the exporter account to `caching_sha2_password`. MySQL 8.4 disables the old plugin by default, and MySQL 9.0 removes it. [MySQL native authentication](https://dev.mysql.com/doc/refman/8.4/en/native-pluggable-authentication.html)
+
+```sql
+SELECT User, Host, plugin FROM mysql.user WHERE User = 'prometheus';
+ALTER USER 'prometheus'@'172.20.0.0/255.255.255.0'
+  IDENTIFIED WITH caching_sha2_password BY 'XXX';
+```
+
+Replace the example host with the affected account's exact `Host` value and use the password configured in `MYSQL_EXPORTER_PASSWORD`, or update both together. The existing grants carry over. Confirm the next scrape reports `mysql_up=1`.
+
+### Enable detailed MySQL metrics
+
+The default collectors cover the server status and variables used by overview dashboards. For a starting point, import the community MySQL Overview dashboard (ID `7362`) and select the Prometheus data source. Replication panels populate on servers with replication configured. [MySQL Overview dashboard](https://grafana.com/grafana/dashboards/7362-mysql-overview/)
+
+For query digest, file I/O, and per-table I/O panels, check `SHOW VARIABLES LIKE 'performance_schema';`. Performance Schema is on by default in MySQL 8.x. If it is off, add `performance_schema=ON` under `[mysqld]` in the server configuration and restart MySQL. For query digest metrics, ensure the `statements_digest` consumer is enabled in `performance_schema.setup_consumers` and that statement instruments are enabled and timed in `performance_schema.setup_instruments`. MySQL 8.x enables these by default. [Performance Schema startup configuration](https://dev.mysql.com/doc/refman/8.4/en/performance-schema-startup-configuration.html) · [Statement instrumentation](https://dev.mysql.com/doc/refman/8.4/en/performance-schema-statement-tables.html)
+
+Add the collector flags for the panels you use to the existing `mysql-exporter.command` list in `compose.yaml`, then run `docker compose up -d mysql-exporter` again. Statement and per-table collectors can increase the number of Prometheus time series. [MySQL Exporter collector reference](https://github.com/prometheus/mysqld_exporter/blob/v0.17.2/README.md#collector-flags)
+
+| Metrics | Exporter flag |
+| --- | --- |
+| Query counts and latency by statement digest | `--collect.perf_schema.eventsstatements` |
+| File I/O by instrument | `--collect.perf_schema.file_events` |
+| I/O latency by table | `--collect.perf_schema.tableiowaits` |
+
+For file or table I/O panels, also check that the relevant `wait/io/file/%` or `wait/io/table/sql/handler` instruments are enabled and timed in `performance_schema.setup_instruments`. These metrics accumulate as MySQL handles workload. [Performance Schema instrument configuration](https://dev.mysql.com/doc/refman/8.4/en/performance-schema-quick-start.html)
+
 ## Opt in from an application
 
 Add these under the app's existing service-level `labels` list for Docker Compose:
