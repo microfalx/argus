@@ -1,0 +1,107 @@
+name: observability
+
+services:
+  grafana:
+    image: grafana/grafana:13.3.0
+    pull_policy: missing
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: https://${GRAFANA_HOST:-grafana.microfalx.net}/
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./datasources.yaml:/etc/grafana/provisioning/datasources/observability.yaml:ro
+    networks: [proxy, observability]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.grafana.rule: "Host(`${GRAFANA_HOST:-grafana.microfalx.net}`)"
+      traefik.http.routers.grafana.entrypoints: websecure
+      traefik.http.routers.grafana.tls: "true"
+      traefik.http.routers.grafana.tls.certresolver: le
+      traefik.http.routers.grafana.service: grafana
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
+      traefik.http.services.grafana.loadbalancer.healthcheck.path: /api/health
+      traefik.http.services.grafana.loadbalancer.healthcheck.interval: 10s
+      traefik.http.services.grafana.loadbalancer.healthcheck.timeout: 3s
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    pull_policy: missing
+    restart: unless-stopped
+    ports:
+      - 9090:9090
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - prometheus_data:/prometheus
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+    networks: [metrics, observability, docker_api]
+
+  loki:
+    image: grafana/loki:3.7.0
+    pull_policy: missing
+    restart: unless-stopped
+    command: [-config.file=/etc/loki/observability.yaml]
+    volumes:
+      - loki_data:/loki
+      - ./loki.yaml:/etc/loki/observability.yaml:ro
+    networks: [metrics, observability]
+
+  tempo:
+    image: grafana/tempo:2.10.10
+    pull_policy: missing
+    restart: unless-stopped
+    command: [-config.file=/etc/tempo.yaml]
+    volumes:
+      - tempo_data:/var/tempo
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+    networks: [metrics, observability]
+
+  alloy:
+    image: grafana/alloy:v1.21.0
+    pull_policy: missing
+    restart: unless-stopped
+    command: [run, --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    volumes:
+      - alloy_data:/var/lib/alloy/data
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+    networks: [metrics, observability, docker_api]
+
+  docker-api:
+    image: ghcr.io/tecnativa/docker-socket-proxy:v0.4.2
+    pull_policy: missing
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker_api]
+
+networks:
+  proxy:
+    external: true
+  metrics:
+    external: true
+  observability:
+    internal: true
+  docker_api:
+    internal: true
+
+volumes:
+  grafana_data:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  alloy_data:
+
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password.txt

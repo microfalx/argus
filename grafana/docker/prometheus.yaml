@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 30s
+
+storage:
+  tsdb:
+    retention:
+      time: 15d
+
+scrape_configs:
+  - job_name: observability
+    static_configs:
+      - targets: [prometheus:9090, loki:3100, tempo:3200]
+
+  - job_name: docker
+    docker_sd_configs:
+      - host: http://docker-api:2375
+        refresh_interval: 30s
+        match_first_network: false
+        filters:
+          - name: label
+            values: ["prometheus.scrape=true"]
+    relabel_configs:
+      - source_labels: [__meta_docker_network_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_docker_container_label_prometheus_port]
+        regex: '[0-9]{1,5}'
+        action: keep
+      - source_labels: [__meta_docker_network_ip, __meta_docker_container_label_prometheus_port]
+        regex: '([0-9.]+);([0-9]+)'
+        replacement: '${1}:${2}'
+        target_label: __address__
+      - source_labels: [__meta_docker_container_label_prometheus_path]
+        regex: '(/.*)'
+        target_label: __metrics_path__
+      - source_labels: [__meta_docker_container_label_prometheus_scheme]
+        regex: 'https?'
+        target_label: __scheme__
+      - source_labels: [__meta_docker_container_label_com_docker_compose_service]
+        regex: '(.+)'
+        target_label: service
+      - source_labels: [__meta_docker_container_name]
+        regex: '/(.+)'
+        target_label: container

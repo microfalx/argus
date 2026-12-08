@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 30s
+
+storage:
+  tsdb:
+    retention:
+      time: 15d
+
+scrape_configs:
+  - job_name: observability
+    static_configs:
+      - targets: [prometheus:9090, loki:3100, tempo:3200]
+
+  - job_name: swarm
+    dockerswarm_sd_configs:
+      - host: http://docker-api:2375
+        role: tasks
+        refresh_interval: 30s
+        filters:
+          - name: desired-state
+            values: [running]
+    relabel_configs:
+      - source_labels: [__meta_dockerswarm_network_name]
+        regex: backend
+        action: keep
+      - source_labels: [__meta_dockerswarm_service_label_prometheus_scrape]
+        regex: "true"
+        action: keep
+      - source_labels: [__meta_dockerswarm_service_label_prometheus_port]
+        regex: '[0-9]{1,5}'
+        action: keep
+      - source_labels: [__address__, __meta_dockerswarm_service_label_prometheus_port]
+        regex: '([0-9.]+):[0-9]+;([0-9]+)'
+        replacement: '${1}:${2}'
+        target_label: __address__
+      - source_labels: [__meta_dockerswarm_service_label_prometheus_path]
+        regex: '(/.*)'
+        target_label: __metrics_path__
+      - source_labels: [__meta_dockerswarm_service_label_prometheus_scheme]
+        regex: 'https?'
+        target_label: __scheme__
+      - source_labels: [__meta_dockerswarm_service_name]
+        target_label: service
+      - source_labels: [__meta_dockerswarm_task_id]
+        target_label: task
