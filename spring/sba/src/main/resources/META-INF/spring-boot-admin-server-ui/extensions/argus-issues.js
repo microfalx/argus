@@ -131,7 +131,7 @@
         return [
           h('td', { title: alert.failureClass }, alert.failureType || '-'),
           h('td', badge(h, alert.severity)),
-          h('td', { class: 'argus-wrap' }, h('div', { class: 'argus-title' }, alert.message || '-')),
+          h('td', { class: 'argus-wrap' }, h('div', { class: 'argus-message' }, alert.message || '-')),
         ].concat(occurrenceCells(h, alert), detectedCells(h, alert), [acknowledgedCell(h, alert)]);
       },
     },

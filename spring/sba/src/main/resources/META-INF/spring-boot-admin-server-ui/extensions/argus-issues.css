@@ -55,6 +55,10 @@
   text-align: right;
 }
 
+.argus-message {
+  color: #111827;
+}
+
 .argus-title {
   font-weight: 500;
   color: #111827;
