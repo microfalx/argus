@@ -85,8 +85,13 @@
 <table th:fragment="degradations_table(degradations)" class="table table-hover">
     <thead class="table-light">
     <tr>
-        <th scope="col" style="width:85%">Resource / Group / Item</th>
-        <th scope="col" class="text-end" style="width:15%">Degradations</th>
+        <th scope="col" rowspan="2" class="align-bottom" style="width:60%">Resource / Group / Item</th>
+        <th scope="col" rowspan="2" class="align-bottom text-end" style="width:10%">Degradations</th>
+        <th scope="colgroup" colspan="2" class="text-center">Detected</th>
+    </tr>
+    <tr>
+        <th scope="col" style="width:15%">Earliest</th>
+        <th scope="col" style="width:15%">Latest</th>
     </tr>
     </thead>
     <tbody>
@@ -94,15 +99,21 @@
         <tr>
             <td class="fw-bold" th:text="${resource.name()}"></td>
             <td class="text-end fw-bold" th:text="${helper.formatNumber(resource.count())}"></td>
+            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.first(), '-')}"></td>
+            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.last(), '-')}"></td>
         </tr>
         <th:block th:each="group : ${resource.groups()}">
             <tr>
                 <td style="padding-left:24px" th:text="${group.name()}"></td>
                 <td class="text-end" th:text="${helper.formatNumber(group.count())}"></td>
+                <td class="text-nowrap" th:text="${helper.formatElapsed(group.first(), '-')}"></td>
+                <td class="text-nowrap" th:text="${helper.formatElapsed(group.last(), '-')}"></td>
             </tr>
             <tr th:each="item : ${group.items()}">
                 <td class="text-secondary" style="padding-left:48px" th:text="${item.name()}"></td>
                 <td class="text-end text-secondary" th:text="${helper.formatNumber(item.count())}"></td>
+                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.first(), '-')}"></td>
+                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.last(), '-')}"></td>
             </tr>
         </th:block>
     </th:block>

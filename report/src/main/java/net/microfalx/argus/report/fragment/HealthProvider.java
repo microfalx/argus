@@ -10,6 +10,7 @@ import net.microfalx.argus.report.Report;
 import net.microfalx.argus.report.Template;
 import net.microfalx.lang.annotation.Provider;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 import static net.microfalx.lang.StringUtils.capitalizeWords;
@@ -86,30 +87,37 @@ public class HealthProvider extends AbstractFragmentProvider {
     }
 
     private static ResourceDegradations aggregate(Resource.Type type, String name, Collection<Health.Degradation> degradations) {
-        Map<String, Integer> groupCounts = new LinkedHashMap<>();
-        Map<String, Map<String, Integer>> itemCounts = new HashMap<>();
+        Stats resourceStats = new Stats();
+        Map<String, Stats> groupStats = new LinkedHashMap<>();
+        Map<String, Map<String, Stats>> itemStats = new HashMap<>();
         for (Health.Degradation degradation : degradations) {
+            LocalDateTime createdAt = degradation.getCreatedAt();
+            resourceStats.add(createdAt);
+            Set<String> degradedGroups = new LinkedHashSet<>();
             degradation.getGroups().forEach((group, score) -> {
-                if (score != Health.NA && score < Health.WARNING) groupCounts.merge(group, 1, Integer::sum);
+                if (score != Health.NA && score < Health.WARNING) degradedGroups.add(group);
             });
             for (Health.Item item : degradation.getItems()) {
                 String group = getTopLevelGroup(item);
-                itemCounts.computeIfAbsent(group, g -> new HashMap<>()).merge(item.getName(), 1, Integer::sum);
+                itemStats.computeIfAbsent(group, g -> new HashMap<>())
+                        .computeIfAbsent(item.getName(), i -> new Stats()).add(createdAt);
                 // items with issues imply a degraded group, even if the group was not captured with a low score
-                groupCounts.putIfAbsent(group, 1);
+                degradedGroups.add(group);
             }
+            degradedGroups.forEach(group -> groupStats.computeIfAbsent(group, g -> new Stats()).add(createdAt));
         }
-        List<GroupDegradations> groups = groupCounts.entrySet().stream()
-                .map(e -> new GroupDegradations(e.getKey(), e.getValue(), toItems(itemCounts.get(e.getKey()))))
+        List<GroupDegradations> groups = groupStats.entrySet().stream()
+                .map(e -> new GroupDegradations(e.getKey(), e.getValue().count, e.getValue().first,
+                        e.getValue().last, toItems(itemStats.get(e.getKey()))))
                 .sorted(Comparator.comparingInt(GroupDegradations::count).reversed())
                 .toList();
-        return new ResourceDegradations(type, name, degradations.size(), groups);
+        return new ResourceDegradations(type, name, resourceStats.count, resourceStats.first, resourceStats.last, groups);
     }
 
-    private static List<ItemDegradations> toItems(Map<String, Integer> counts) {
-        if (counts == null) return List.of();
-        return counts.entrySet().stream()
-                .map(e -> new ItemDegradations(e.getKey(), e.getValue()))
+    private static List<ItemDegradations> toItems(Map<String, Stats> stats) {
+        if (stats == null) return List.of();
+        return stats.entrySet().stream()
+                .map(e -> new ItemDegradations(e.getKey(), e.getValue().count, e.getValue().first, e.getValue().last))
                 .sorted(Comparator.comparingInt(ItemDegradations::count).reversed()
                         .thenComparing(ItemDegradations::name))
                 .toList();
@@ -139,9 +147,12 @@ public class HealthProvider extends AbstractFragmentProvider {
      * @param type   the resource type
      * @param name   the display name of the resource
      * @param count  the number of degradations
+     * @param first  the time of the earliest degradation
+     * @param last   the time of the latest degradation
      * @param groups the degraded groups, most degraded first
      */
-    public record ResourceDegradations(Resource.Type type, String name, int count, List<GroupDegradations> groups) {
+    public record ResourceDegradations(Resource.Type type, String name, int count, LocalDateTime first,
+                                       LocalDateTime last, List<GroupDegradations> groups) {
     }
 
     /**
@@ -149,9 +160,12 @@ public class HealthProvider extends AbstractFragmentProvider {
      *
      * @param name  the group name
      * @param count the number of degradations
+     * @param first the time of the earliest degradation
+     * @param last  the time of the latest degradation
      * @param items the degraded items of the group, most degraded first
      */
-    public record GroupDegradations(String name, int count, List<ItemDegradations> items) {
+    public record GroupDegradations(String name, int count, LocalDateTime first, LocalDateTime last,
+                                    List<ItemDegradations> items) {
     }
 
     /**
@@ -159,7 +173,26 @@ public class HealthProvider extends AbstractFragmentProvider {
      *
      * @param name  the item name
      * @param count the number of degradations
+     * @param first the time of the earliest degradation
+     * @param last  the time of the latest degradation
      */
-    public record ItemDegradations(String name, int count) {
+    public record ItemDegradations(String name, int count, LocalDateTime first, LocalDateTime last) {
+    }
+
+    /**
+     * Accumulates the number of degradations and the earliest/latest time when they were detected.
+     */
+    private static final class Stats {
+
+        private int count;
+        private LocalDateTime first;
+        private LocalDateTime last;
+
+        private void add(LocalDateTime createdAt) {
+            count++;
+            if (createdAt == null) return;
+            if (first == null || createdAt.isBefore(first)) first = createdAt;
+            if (last == null || createdAt.isAfter(last)) last = createdAt;
+        }
     }
 }
