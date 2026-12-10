@@ -520,6 +520,7 @@ function renderChart(options) {
         window._chartProcessing = true;
         $(document).ready(function () {
             console.info("Initialize charts");
+            showProgress();
             renderNextChart();
             // just in case, fire a delayed processing
             setTimeout(renderNextChart, 30000);
@@ -533,9 +534,18 @@ function renderChart(options) {
  * This function is called recursively until all charts in the queue are rendered.
  */
 function renderNextChart() {
-    while (window._chartQueue.length > 0) {
+    if (window._chartQueue.length > 0) {
         let options = window._chartQueue.shift();
         if (options) doRenderChart(options);
+    } else {
+        window._noChartCount = (window._noChartCount || 0) + 1;
+        if (window._noChartCount < 5) {
+            setTimeout(function () {
+                renderNextChart();
+            }, 1000);
+        } else {
+            hideProgress();
+        }
     }
 }
 
@@ -550,15 +560,14 @@ function doRenderChart(options) {
     delete options.id;
     delete options.element;
     let dom = element || document.querySelector("#" + id);
-    const delayMs = 10;
     if (dom) {
         //console.info("Initialize chart :", dom);
         let chart = new ApexCharts(dom, options);
-        setTimeout(function () {
-            chart.render();
-        }, delayMs);
+        chart.render();
     } else {
         console.warn("Failed to find chart element with id: ", id);
     }
-    renderNextChart();
+    setTimeout(function () {
+        renderNextChart();
+    }, RENDER_DELAY_MS);
 }

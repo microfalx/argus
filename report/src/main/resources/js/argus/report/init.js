@@ -1,3 +1,6 @@
+// Constants
+const RENDER_DELAY_MS = 10; // Delay in milliseconds between rendering charts and sparklines
+
 /**
  * Scroll to the top button
  */
@@ -34,7 +37,6 @@ function initializeTooltips() {
         const element = tooltipElements.shift();
         if (!element) {
             console.info("Tooltips initialized");
-            hideProgress();
             return;
         }
         //console.info("Initialize tooltip: ", element);
@@ -59,7 +61,6 @@ function initializeTooltips() {
 function initializeSparklines() {
     console.info("Initialize sparklines");
     const sparklines = $('.sparkline-bar').toArray();
-    const delayMs = 10;
 
     function processSparkline(element) {
         const isScore = $(element).hasClass('sparkline-score');
@@ -90,7 +91,7 @@ function initializeSparklines() {
         } catch (e) {
             console.error("Failed to process sparkline for element: ", element, e);
         }
-        window.setTimeout(processNextSparkline, delayMs);
+        window.setTimeout(processNextSparkline, RENDER_DELAY_MS);
     }
 
     window.setTimeout(processNextSparkline, 0);
@@ -99,12 +100,13 @@ function initializeSparklines() {
 function initializeDataTables() {
     console.info("Initialize data tables");
     const tables = $('.datatable').toArray();
-    const delayMs = 10;
+    showProgress();
 
     function processNextTable() {
         const table = tables.shift();
         if (!table) {
             console.info("DataTables initialized");
+            hideProgress();
             initializeTooltips();
             return;
         }
@@ -116,7 +118,7 @@ function initializeDataTables() {
                 autoWidth: false
             });
         }
-        window.setTimeout(processNextTable, delayMs);
+        window.setTimeout(processNextTable, RENDER_DELAY_MS);
     }
 
     window.setTimeout(processNextTable, 0);
@@ -140,17 +142,25 @@ function initializeNavigation() {
 }
 
 function showProgress() {
-    const progressButton = document.getElementById("btn-progress");
-    if (progressButton) {
+    const progressButton = findButton();
+    this._progressCount = (this._progressCount || 0) + 1;
+    if (progressButton && this._progressCount === 1) {
+        console.info("Show progress button: ", progressButton);
         progressButton.style.display = "block";
     }
 }
 
 function hideProgress() {
-    const progressButton = document.getElementById("btn-progress");
-    if (progressButton) {
+    const progressButton = findButton();
+    this._progressCount = (this._progressCount || 0) - 1;
+    if (progressButton && this._progressCount <= 0) {
+        console.info("Hide progress button: ", progressButton);
         progressButton.style.display = "none";
     }
+}
+
+function findButton() {
+    return document.getElementById("btn-progress");
 }
 
 /**
@@ -159,7 +169,6 @@ function hideProgress() {
 function initReport() {
     console.log("Initializing report...");
     $(document).ready(function () {
-        showProgress();
         initializeNavigation();
         initMoveToTopButton();
         initializeSparklines();
