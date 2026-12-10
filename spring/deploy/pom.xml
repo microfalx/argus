@@ -80,7 +80,7 @@
                 <version>1.0.9</version>
                 <configuration>
                     <boot>true</boot>
-                    <image>argus-sba</image>
+                    <image>sba</image>
                     <repository>adriantarau</repository>
                     <mainClass>net.microfalx.argus.spring.deploy.SbaApplication</mainClass>
                 </configuration>
