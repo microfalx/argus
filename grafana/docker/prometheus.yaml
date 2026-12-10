@@ -16,8 +16,19 @@ scrape_configs:
       - targets: [node-exporter:9100]
 
   - job_name: mysql-exporter
-    static_configs:
-      - targets: [mysql-exporter:9104]
+    docker_sd_configs:
+      - host: http://docker-api:2375
+        refresh_interval: 30s
+        match_first_network: false
+        filters:
+          - name: label
+            values: ["com.docker.compose.service=mysql-exporter", "prometheus.mysql_instance"]
+    relabel_configs:
+      - source_labels: [__meta_docker_network_label_com_docker_compose_network, __meta_docker_port_private]
+        regex: 'observability;9104'
+        action: keep
+      - source_labels: [__meta_docker_container_label_prometheus_mysql_instance]
+        target_label: instance
 
   - job_name: docker
     docker_sd_configs:

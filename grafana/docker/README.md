@@ -38,6 +38,12 @@ This Docker Compose bundle runs Grafana, Prometheus, Loki, and Tempo on one Linu
 
 Prometheus scrapes Node Exporter and MySQL Exporter over the private `observability` network. Node Exporter reads the Docker host filesystem through a read-only mount. Its network metrics describe the container's network namespace.
 
+Set `NODE_EXPORTER_NODENAME=argus-prod-01` in the Compose `.env` file to set the `nodename` label on `node_uname_info`. The default is `node-exporter`. Apply the change with `docker compose up -d node-exporter`. In Grafana, use the `nodename` label from `node_uname_info{job="node-exporter"}` for the display name. Dashboards that display the Prometheus `instance` label use the scrape target address.
+
+### Name the MySQL target
+
+Set `MYSQL_EXPORTER_INSTANCE=argus-mysql` in the Compose `.env` file to name the MySQL target in dashboards that use the Prometheus `instance` label. The default is `mysql-exporter:9104`. When upgrading from the static MySQL scrape configuration, run `docker compose restart prometheus` once to load the Docker discovery job. Apply the name with `docker compose up -d mysql-exporter`. Prometheus picks it up on the next Docker discovery refresh. Changing the label starts new time series under the new name.
+
 ### Create the MySQL monitoring account
 
 MySQL Exporter defaults to `mysql:3306`, with user `prometheus` and an empty password. The MySQL container must join the same external Docker network named `db` and be reachable there as `mysql`. Use the port MySQL listens on inside its container. For a Docker port mapping of `9906:3306`, the exporter connects to `mysql:3306`. [Docker Compose networking](https://docs.docker.com/compose/how-tos/networking/)
