@@ -64,6 +64,42 @@
     return url;
   }
 
+  // Spinner (SMIL-animated, so it needs no CSS that SBA's purged Tailwind build may lack)
+  // plus a message, centered over the iframe until its document fires "load".
+  function loadingOverlay(h) {
+    var spinner = h(
+      'svg',
+      { xmlns: 'http://www.w3.org/2000/svg', width: 24, height: 24, viewBox: '0 0 24 24', style: 'margin-right: 0.5rem;' },
+      [
+        h('circle', { cx: 12, cy: 12, r: 10, fill: 'none', stroke: '#d1d5db', 'stroke-width': 3 }),
+        h('path', { d: 'M12 2a10 10 0 0 1 10 10', fill: 'none', stroke: '#4b5563', 'stroke-width': 3, 'stroke-linecap': 'round' }, [
+          h('animateTransform', {
+            attributeName: 'transform',
+            type: 'rotate',
+            from: '0 12 12',
+            to: '360 12 12',
+            dur: '0.8s',
+            repeatCount: 'indefinite',
+          }),
+        ]),
+      ],
+    );
+    return h(
+      'div',
+      {
+        style:
+          'position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; ' +
+          'background: rgba(255, 255, 255, 0.85); pointer-events: none;',
+      },
+      [
+        h('div', { class: 'text-gray-600', style: 'display: flex; align-items: center; font-size: 1rem;' }, [
+          spinner,
+          'Loading…',
+        ]),
+      ],
+    );
+  }
+
   var HealthReportView = {
     props: {
       instance: {
@@ -72,8 +108,15 @@
       },
     },
     inheritAttrs: false,
+    data: function () {
+      // URL whose document finished loading in the iframe; while it differs from the current
+      // URL (first render, or the URL changed and the iframe is navigating) a loading overlay
+      // is shown on top of the iframe.
+      return { loadedUrl: null };
+    },
     render: function () {
       var h = globalThis.Vue.h;
+      var self = this;
       var url = buildReportUrl(this.instance);
 
       // Same outer <section><div class="flex-1 px-2 md:px-6 py-6"> every instance tab is
@@ -100,7 +143,15 @@
             ],
           ),
           h('div', { class: 'rounded-b bg-white' }, [
-            h('div', { class: 'external-view', style: 'height: 75vh;' }, [h('iframe', { src: url })]),
+            h('div', { class: 'external-view', style: 'height: 75vh; position: relative;' }, [
+              h('iframe', {
+                src: url,
+                onLoad: function () {
+                  self.loadedUrl = url;
+                },
+              }),
+              url !== this.loadedUrl ? loadingOverlay(h) : null,
+            ]),
           ]),
         ]);
       }
