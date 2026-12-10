@@ -24,8 +24,8 @@
             <td><span th:text="${helper.formatDuration(timer.duration)}"></span></td>
             <td><span th:text="${helper.formatDuration(timer.averageDuration)}"></span></td>
             <td><span th:text="${helper.formatDuration(timer.maximumDuration)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(timer.firstAccess)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(timer.lastAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(timer.firstAccess)}" th:title="${helper.formatDateTime(timer.firstAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(timer.lastAccess)}" th:title="${helper.formatDateTime(timer.lastAccess)}"></span></td>
         </tr>
         </tbody>
     </table>
@@ -59,8 +59,8 @@
             <td><span th:text="${meter.getPercentile(summary, 0, true)}"></span></td>
             <td><span th:text="${meter.getPercentile(summary, 1, false)}"></span></td>
             <td><span th:text="${meter.getPercentile(summary, 2, false)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(summary.firstAccess)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(summary.lastAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(summary.firstAccess)}" th:title="${helper.formatDateTime(summary.firstAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(summary.lastAccess)}" th:title="${helper.formatDateTime(summary.lastAccess)}"></span></td>
         </tr>
         </tbody>
     </table>
@@ -82,8 +82,8 @@
             <td><span th:text="${counter.group}"></span></td>
             <td><span th:text="${counter.name}"></span></td>
             <td><span th:text="${helper.formatNumber(counter.value)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(counter.firstAccess)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(counter.lastAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(counter.firstAccess)}" th:title="${helper.formatDateTime(counter.firstAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(counter.lastAccess)}" th:title="${helper.formatDateTime(counter.lastAccess)}"></span></td>
         </tr>
         </tbody>
     </table>
@@ -105,8 +105,8 @@
             <td><span th:text="${gauge.group}"></span></td>
             <td><span th:text="${gauge.name}"></span></td>
             <td><span th:text="${helper.formatNumber(gauge.value)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(gauge.firstAccess)}"></span></td>
-            <td><span th:text="${helper.formatDateTime(gauge.lastAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(gauge.firstAccess)}" th:title="${helper.formatDateTime(gauge.firstAccess)}"></span></td>
+            <td><span th:text="${helper.formatElapsed(gauge.lastAccess)}" th:title="${helper.formatDateTime(gauge.lastAccess)}"></span></td>
         </tr>
         </tbody>
     </table>

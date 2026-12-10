@@ -99,21 +99,21 @@
         <tr>
             <td class="fw-bold" th:text="${resource.name()}"></td>
             <td class="text-end fw-bold" th:text="${helper.formatNumber(resource.count())}"></td>
-            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.first(), '-')}"></td>
-            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.last(), '-')}"></td>
+            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.first(), '-')}" th:title="${resource.first() != null ? helper.formatDateTime(resource.first()) : null}"></td>
+            <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.last(), '-')}" th:title="${resource.last() != null ? helper.formatDateTime(resource.last()) : null}"></td>
         </tr>
         <th:block th:each="group : ${resource.groups()}">
             <tr>
                 <td style="padding-left:24px" th:text="${group.name()}"></td>
                 <td class="text-end" th:text="${helper.formatNumber(group.count())}"></td>
-                <td class="text-nowrap" th:text="${helper.formatElapsed(group.first(), '-')}"></td>
-                <td class="text-nowrap" th:text="${helper.formatElapsed(group.last(), '-')}"></td>
+                <td class="text-nowrap" th:text="${helper.formatElapsed(group.first(), '-')}" th:title="${group.first() != null ? helper.formatDateTime(group.first()) : null}"></td>
+                <td class="text-nowrap" th:text="${helper.formatElapsed(group.last(), '-')}" th:title="${group.last() != null ? helper.formatDateTime(group.last()) : null}"></td>
             </tr>
             <tr th:each="item : ${group.items()}">
                 <td class="text-secondary" style="padding-left:48px" th:text="${item.name()}"></td>
                 <td class="text-end text-secondary" th:text="${helper.formatNumber(item.count())}"></td>
-                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.first(), '-')}"></td>
-                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.last(), '-')}"></td>
+                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.first(), '-')}" th:title="${item.first() != null ? helper.formatDateTime(item.first()) : null}"></td>
+                <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.last(), '-')}" th:title="${item.last() != null ? helper.formatDateTime(item.last()) : null}"></td>
             </tr>
         </th:block>
     </th:block>
@@ -190,10 +190,10 @@
 <th:block th:fragment="tracking(item)">
     <td class="text-end" th:text="${helper.formatNumber(item.pendingOccurrences)}"></td>
     <td class="text-end" th:text="${helper.formatNumber(item.totalOccurrences)}"></td>
-    <td class="text-nowrap" th:text="${helper.formatElapsed(item.createdAt)}"></td>
-    <td class="text-nowrap" th:text="${helper.formatElapsed(item.modifiedAt)}"></td>
+    <td class="text-nowrap" th:text="${helper.formatElapsed(item.createdAt)}" th:title="${helper.formatDateTime(item.createdAt)}"></td>
+    <td class="text-nowrap" th:text="${helper.formatElapsed(item.modifiedAt)}" th:title="${helper.formatDateTime(item.modifiedAt)}"></td>
     <td class="text-nowrap"
-        th:text="${helper.formatElapsed(item.acknowledgedAt, 'Never')}"></td>
+        th:text="${helper.formatElapsed(item.acknowledgedAt, 'Never')}" th:title="${item.acknowledgedAt != null ? helper.formatDateTime(item.acknowledgedAt) : null}"></td>
 </th:block>
 
 </body>
