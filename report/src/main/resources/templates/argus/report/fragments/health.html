@@ -115,10 +115,10 @@
         <th scope="col" rowspan="2" class="align-bottom">Type</th>
         <th scope="col" rowspan="2" class="align-bottom">Severity</th>
         <th scope="col" rowspan="2" class="align-bottom">Module</th>
-        <th scope="col" rowspan="2" class="align-bottom" width="50%">Issue</th>
+        <th scope="col" rowspan="2" class="align-bottom" width="50%">Description</th>
         <th scope="colgroup" colspan="2" class="text-center">Occurrences</th>
         <th scope="colgroup" colspan="2" class="text-center">Detected</th>
-        <th scope="col" rowspan="2" class="align-bottom">Last Acknowledged</th>
+        <th scope="col" rowspan="2" class="align-bottom">Last Ack.</th>
     </tr>
     <tr>
         <th scope="col" class="text-end">Pending</th>
@@ -146,7 +146,7 @@
         <th scope="col" rowspan="2" class="align-bottom" width="50%">Message</th>
         <th scope="colgroup" colspan="2" class="text-center">Occurrences</th>
         <th scope="colgroup" colspan="2" class="text-center">Detected</th>
-        <th scope="col" rowspan="2" class="align-bottom">Last Acknowledged</th>
+        <th scope="col" rowspan="2" class="align-bottom">Last Ack.</th>
     </tr>
     <tr>
         <th scope="col" class="text-end">Pending</th>
@@ -167,7 +167,8 @@
 
 <!--/* The main cell: title, then (optional) description as prose and attributes as monospace metadata. */-->
 <td th:fragment="subject(title, description, attributes)" class="text-wrap text-break">
-    <div class="fw-medium" th:text="${helper.toSummary(title, 200)}"></div>
+    <div th:class="${description != null or attributes != null} ? 'fw-medium'"
+         th:text="${helper.toSummary(title, 200)}"></div>
     <div class="small text-secondary" th:unless="${#strings.isEmpty(description)}"
          th:text="${helper.toSummary(description, 200)}"></div>
     <div class="small text-muted font-monospace border-start ps-2 mt-1" th:unless="${#strings.isEmpty(attributes)}"
@@ -178,10 +179,10 @@
 <th:block th:fragment="tracking(item)">
     <td class="text-end" th:text="${helper.formatNumber(item.pendingOccurrences)}"></td>
     <td class="text-end" th:text="${helper.formatNumber(item.totalOccurrences)}"></td>
-    <td class="text-nowrap" th:text="${helper.formatDateTime(item.createdAt)}"></td>
-    <td class="text-nowrap" th:text="${helper.formatDateTime(item.modifiedAt)}"></td>
+    <td class="text-nowrap" th:text="${helper.formatElapsed(item.createdAt)}"></td>
+    <td class="text-nowrap" th:text="${helper.formatElapsed(item.modifiedAt)}"></td>
     <td class="text-nowrap"
-        th:text="${item.acknowledgedAt != null ? helper.formatDateTime(item.acknowledgedAt) : 'Never'}"></td>
+        th:text="${helper.formatElapsed(item.acknowledgedAt, 'Never')}"></td>
 </th:block>
 
 </body>

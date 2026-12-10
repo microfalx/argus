@@ -58,6 +58,15 @@ public class ReportHelper {
         return FormatterUtils.formatDateTime(temporal);
     }
 
+    public String formatElapsed(Object temporal) {
+        return FormatterUtils.formatElapsed(temporal);
+    }
+
+    public String formatElapsed(Object temporal, String defaultValue) {
+        return temporal != null ? FormatterUtils.formatElapsed(temporal) : defaultValue;
+
+    }
+
     public String formatBytes(Number value) {
         return FormatterUtils.formatBytes(value);
     }
