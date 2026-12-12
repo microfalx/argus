@@ -112,10 +112,6 @@ public class VirtualMachineHealthContributor extends AbstractHealthContributor i
         group.update(item);
     }
 
-    private void update(Health.Item item, File homeDirectory, File otherDirectory) {
-
-    }
-
     private void updateOther(Health.Group group, VirtualMachineMetrics metrics, VirtualMachine virtualMachine) {
         group = group.getGroup(OTHER_GROUP);
         synchronized (lock) {

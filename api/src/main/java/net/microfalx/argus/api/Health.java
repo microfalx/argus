@@ -229,6 +229,9 @@ public final class Health extends IdentityAware<String> implements Timestampable
 
     /**
      * Returns the items with the lowest scores across all groups, limited to a maximum number of items.
+     * <p>
+     * Items with {@link Policy#IGNORE_FROM_OBSERVABILITY} are excluded, since they are only reported (they are
+     * usually duplicated by other items) and should not be alerted on.
      *
      * @param maxItems the maximum number of items to return
      * @return a non-null instance
@@ -237,6 +240,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
     public Collection<Health.Item> getWorstItems(int maxItems) {
         return groups.values().stream().flatMap(group -> group.getItems(true).stream())
                 .filter(Health.Item::hasIssues)
+                .filter(item -> !item.has(Policy.IGNORE_FROM_OBSERVABILITY))
                 .sorted(Comparator.comparing(Health.Item::getScore))
                 .limit(maxItems)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
