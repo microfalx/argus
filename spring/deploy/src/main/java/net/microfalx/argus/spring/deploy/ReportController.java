@@ -1,26 +1,19 @@
 package net.microfalx.argus.spring.deploy;
 
-import lombok.extern.slf4j.Slf4j;
 import net.microfalx.argus.api.HealthService;
-import net.microfalx.argus.report.Report;
 import net.microfalx.argus.report.ReportService;
-import net.microfalx.lang.EnumUtils;
-import net.microfalx.resource.Resource;
+import net.microfalx.argus.spring.report.ReportHelper;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.Objects;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static net.microfalx.lang.ExceptionUtils.getRootCauseDescription;
 import static net.microfalx.lang.StringUtils.isEmpty;
 import static net.microfalx.lang.StringUtils.isNotEmpty;
 
@@ -32,53 +25,32 @@ import static net.microfalx.lang.StringUtils.isNotEmpty;
  * available to authenticated users, or to anybody presenting the report token
  * (see {@link net.microfalx.argus.api.HealthSettings#getReportToken()}).
  */
-@Slf4j
 @RestController
 @RequestMapping(ReportController.PATH)
-public class ReportController {
-
-    static final String PATH = "/support/report";
+public class ReportController implements net.microfalx.argus.spring.report.ReportController {
 
     private final Environment environment;
+    private final ReportHelper helper;
 
     public ReportController(Environment environment) {
         this.environment = environment;
+        this.helper = new ReportHelper(() -> ReportService.getInstance().createReport(), this::checkToken);
     }
 
-    @GetMapping(produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<StreamingResponseBody> report(@RequestParam(value = "dynamic", defaultValue = "true") boolean dynamic,
-                                                        @RequestParam(value = "token", required = false) String token,
-                                                        @RequestParam(value = "theme", required = false) String theme) {
-        return render(null, dynamic, token, theme);
+    @Override
+    public ResponseEntity<StreamingResponseBody> home(boolean dynamic, boolean secure, String token, String theme,
+                                                      String navTheme, boolean navCollapsed) {
+        return helper.home(dynamic, secure, token, theme, navTheme, navCollapsed);
     }
 
-    @GetMapping(value = "{id}", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<StreamingResponseBody> fragment(@PathVariable("id") String id,
-                                                          @RequestParam(value = "dynamic", defaultValue = "true") boolean dynamic,
-                                                          @RequestParam(value = "token", required = false) String token,
-                                                          @RequestParam(value = "theme", required = false) String theme) {
-        return render(id, dynamic, token, theme);
+    @Override
+    public ResponseEntity<StreamingResponseBody> fragment(String id, boolean dynamic, boolean secure, String token) {
+        return helper.fragment(id, dynamic, secure, token);
     }
 
-    private ResponseEntity<StreamingResponseBody> render(String fragment, boolean dynamic, String token, String theme) {
+    private void checkToken(String token) {
         if (!isAuthorized(token)) {
-            return error(HttpStatus.FORBIDDEN, "Authentication or a valid report token is required");
-        }
-        try {
-            Report report = ReportService.getInstance().createReport().setDynamic(dynamic);
-            if (isNotEmpty(fragment)) report.setFragment(fragment);
-            if (isNotEmpty(theme)) report.setTheme(EnumUtils.fromName(Report.Theme.class, theme, report.getTheme()));
-            Resource body = Resource.temporary("report", "html");
-            report.render(body);
-            StreamingResponseBody stream = outputStream -> {
-                try (var inputStream = body.getInputStream()) {
-                    inputStream.transferTo(outputStream);
-                }
-            };
-            return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE).body(stream);
-        } catch (Exception e) {
-            LOGGER.warn("Failed to generate report, root cause: {}", getRootCauseDescription(e));
-            return error(HttpStatus.INTERNAL_SERVER_ERROR, "Error generating report: " + getRootCauseDescription(e));
+            throw new SecurityException("Authentication or a valid report token is required");
         }
     }
 
@@ -91,10 +63,5 @@ public class ReportController {
         }
         String expectedToken = HealthService.getInstance().getSettings().getReportToken();
         return isNotEmpty(expectedToken) && !isEmpty(token) && Objects.equals(expectedToken, token);
-    }
-
-    private ResponseEntity<StreamingResponseBody> error(HttpStatus status, String message) {
-        return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_PLAIN_VALUE)
-                .body(outputStream -> outputStream.write(message.getBytes(UTF_8)));
     }
 }
