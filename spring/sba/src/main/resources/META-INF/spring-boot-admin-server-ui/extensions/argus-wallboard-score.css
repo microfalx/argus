@@ -261,3 +261,82 @@
   text-transform: uppercase;
   color: #6b7280;
 }
+
+/* Applications list: "All | Faulty | Impacted" health score filter, at the end of the toolbar
+   after SBA's text filter. Each option shows how many instances fall in its range. */
+.argus-score-filter {
+  display: flex;
+  align-items: center;
+  margin-left: 0.5rem;
+}
+
+.argus-score-filter__group {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  background-color: #fff;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.argus-score-filter__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: #374151;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.argus-score-filter__option + .argus-score-filter__option {
+  border-left: 1px solid #d1d5db;
+}
+
+.argus-score-filter__option:hover {
+  background-color: #f3f4f6;
+}
+
+.argus-score-filter__option:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+
+.argus-score-filter__option[aria-pressed='true'] {
+  background-color: #e5e7eb;
+  font-weight: 600;
+}
+
+.argus-score-filter__count {
+  min-width: 1.6em;
+  padding: 0 0.45em;
+  border-radius: 999px;
+  background-color: #e5e7eb;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.argus-score-filter__option[aria-pressed='true'] .argus-score-filter__count {
+  background-color: #fff;
+}
+
+.argus-score-filter__option--faulty .argus-score-filter__count--some {
+  background-color: var(--color-yellow-500);
+  color: #1a1a1a;
+}
+
+.argus-score-filter__option--impacted .argus-score-filter__count--some {
+  background-color: var(--color-red-400);
+  color: #fff;
+}
+
+/* Services and instances outside the selected score range. */
+[data-argus-score-hidden] {
+  display: none !important;
+}

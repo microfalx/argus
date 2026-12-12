@@ -4,7 +4,8 @@
  * next to each instance row), plus a "Health" action on each instance row that opens a dialog
  * with the instance health report (full report and worst items). The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
- * "Issues"/"Alerts" instance tabs registered by argus-issues.js. Loaded automatically by SBA
+ * "Issues"/"Alerts" instance tabs registered by argus-issues.js, and its toolbar gets an
+ * "All | Faulty | Impacted" filter on the health score range. Loaded automatically by SBA
  * because it lives under META-INF/spring-boot-admin-server-ui/extensions/ (see UiExtensionsScanner).
  *
  * Both views are Vue-rendered components we do not own, so instead of replacing them we
@@ -30,7 +31,9 @@
   var THRESHOLD_ERROR = 4;
 
   function extractScore(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
+    // Fresh health when the Applications list polled it (see refreshHealth), so the pills and the
+    // score filter follow score changes that don't flip the instance status; statusInfo otherwise.
+    var details = healthComponents(instance);
     // SBA normalizes the actuator "components" tree into "details"; "health" is
     // the indicator key Spring derives from the healthHealthIndicator bean name.
     var health = details && details.health;
@@ -241,7 +244,8 @@
 
   function healthComponents(instance) {
     var fresh = instance && freshHealth[instance.id];
-    if (fresh && fresh.components) return fresh.components;
+    // Ignored once it is no longer polled (e.g. on the Wallboard), where statusInfo may be newer.
+    if (fresh && fresh.components && Date.now() - fresh.at < 3 * HEALTH_REFRESH_MS) return fresh.components;
     return instance && instance.statusInfo && instance.statusInfo.details;
   }
 
@@ -365,10 +369,18 @@
     return value.toFixed(1);
   }
 
+  // Score range of a value, shared by the pill colors and the Applications list score filter so a
+  // yellow pill is always "faulty" and a red one always "impacted".
+  function scoreLevel(score) {
+    if (score > THRESHOLD_WARNING) return 'healthy';
+    if (score >= THRESHOLD_ERROR) return 'faulty';
+    return 'impacted';
+  }
+
+  var LEVEL_CLASS = { healthy: 'argus-health-green', faulty: 'argus-health-yellow', impacted: 'argus-health-red' };
+
   function severityClass(score) {
-    if (score > THRESHOLD_WARNING) return 'argus-health-green';
-    if (score >= THRESHOLD_ERROR) return 'argus-health-yellow';
-    return 'argus-health-red';
+    return LEVEL_CLASS[scoreLevel(score)];
   }
 
   function signature(stats, variant) {
@@ -699,8 +711,157 @@
     group.appendChild(button);
   }
 
+  // Applications list score filter: "All", "Faulty" (yellow, THRESHOLD_ERROR..THRESHOLD_WARNING) or
+  // "Impacted" (red, below THRESHOLD_ERROR). It only hides what SBA rendered (on top of SBA's own text
+  // filter): a service is shown when at least one of its instances is in the selected range, and an
+  // expanded service only shows those instances. Instances without a score only show under "All".
+  // Hiding uses an attribute rather than a class, because Vue rewrites `class` when it patches it.
+  var SCORE_FILTERS = [
+    { key: 'all', label: 'All', title: 'Show all instances' },
+    {
+      key: 'faulty',
+      label: 'Faulty',
+      title: 'Show instances in the warning range (health score ' + THRESHOLD_ERROR + ' - ' + THRESHOLD_WARNING + ')',
+    },
+    {
+      key: 'impacted',
+      label: 'Impacted',
+      title: 'Show instances in the error range (health score below ' + THRESHOLD_ERROR + ')',
+    },
+  ];
+  var SCORE_FILTER_STORAGE_KEY = 'argus.sba.scoreFilter';
+  var HIDDEN_ATTRIBUTE = 'data-argus-score-hidden';
+
+  function loadScoreFilter() {
+    try {
+      var value = sessionStorage.getItem(SCORE_FILTER_STORAGE_KEY);
+      return SCORE_FILTERS.some(function (filter) { return filter.key === value; }) ? value : 'all';
+    } catch (e) {
+      return 'all';
+    }
+  }
+
+  var scoreFilter = loadScoreFilter();
+
+  function setScoreFilter(key) {
+    scoreFilter = key;
+    try {
+      sessionStorage.setItem(SCORE_FILTER_STORAGE_KEY, key);
+    } catch (e) {
+      // storage unavailable: the selection just doesn't survive a reload
+    }
+    scheduleApply();
+  }
+
+  function instanceMatchesFilter(instance) {
+    if (scoreFilter === 'all') return true;
+    var score = extractScore(instance);
+    return score !== null && scoreLevel(score) === scoreFilter;
+  }
+
+  function setHidden(element, hidden) {
+    if (hidden === element.hasAttribute(HIDDEN_ATTRIBUTE)) return;
+    if (hidden) {
+      element.setAttribute(HIDDEN_ATTRIBUTE, '');
+    } else {
+      element.removeAttribute(HIDDEN_ATTRIBUTE);
+    }
+  }
+
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function countByFilter(applications) {
+    var counts = { all: 0, faulty: 0, impacted: 0 };
+    applications.forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        counts.all++;
+        var score = extractScore(instance);
+        if (score === null) return;
+        var level = scoreLevel(score);
+        if (Object.prototype.hasOwnProperty.call(counts, level)) counts[level]++;
+      });
+    });
+    return counts;
+  }
+
+  // "All n | Faulty n | Impacted n" segmented control, appended last to the Applications toolbar
+  // (after SBA's text filter) so Vue's own patching, which anchors on its own nodes, leaves it alone.
+  // Built once, then only updated in place when the counts or the selection change.
+  function upsertScoreFilter(counts) {
+    var input = document.querySelector('#subnavigation input[name="filter"]');
+    var toolbar = input && input.closest('.flex-1') && input.closest('.flex-1').parentNode;
+    if (!toolbar) return;
+
+    var control = toolbar.querySelector(':scope > .argus-score-filter');
+    if (!control) {
+      control = document.createElement('div');
+      control.className = 'argus-score-filter';
+      var group = document.createElement('div');
+      group.className = 'argus-score-filter__group';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Filter by health score');
+      SCORE_FILTERS.forEach(function (filter) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'argus-score-filter__option argus-score-filter__option--' + filter.key;
+        button.dataset.filter = filter.key;
+        button.title = filter.title;
+        var label = document.createElement('span');
+        label.textContent = filter.label;
+        button.appendChild(label);
+        var count = document.createElement('span');
+        count.className = 'argus-score-filter__count';
+        button.appendChild(count);
+        button.addEventListener('click', function () {
+          setScoreFilter(filter.key);
+        });
+        group.appendChild(button);
+      });
+      control.appendChild(group);
+      toolbar.appendChild(control);
+    }
+
+    control.querySelectorAll('.argus-score-filter__option').forEach(function (button) {
+      var key = button.dataset.filter;
+      var pressed = String(key === scoreFilter);
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+      var count = button.querySelector('.argus-score-filter__count');
+      setText(count, String(counts[key] || 0));
+      count.classList.toggle('argus-score-filter__count--some', key !== 'all' && counts[key] > 0);
+    });
+  }
+
+  // Instances behind a service panel: the application with that name (grouped by application, the
+  // default), otherwise the instances of that metadata group (SBA's "Ungrouped" for none); null when
+  // the panel can't be matched, in which case it is never hidden.
+  function panelInstances(applications, panelId) {
+    var instances = null;
+    applications.forEach(function (application) {
+      if (application.name === panelId) instances = application.instances || [];
+    });
+    if (instances) return instances;
+    var grouped = [];
+    applications.forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        var group = (instance.registration && instance.registration.metadata && instance.registration.metadata.group) || 'Ungrouped';
+        if (group === panelId) grouped.push(instance);
+      });
+    });
+    return grouped.length > 0 ? grouped : null;
+  }
+
   function applyApplicationsBadges(applications) {
     if (location.pathname.indexOf('applications') === -1) return;
+
+    upsertScoreFilter(countByFilter(applications));
+    var instanceById = {};
+    applications.forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        instanceById[instance.id] = instance;
+      });
+    });
 
     refreshHealth(applications);
     var statsByName = collectStats(applications);
@@ -738,6 +899,9 @@
       var panel = button.closest('[id]');
       if (!panel || !panel.id) return;
 
+      var instances = panelInstances(applications, panel.id);
+      if (instances) setHidden(panel, !instances.some(instanceMatchesFilter));
+
       // Order within the title: pending Issues/Alerts (sum over instances), then Health.
       upsertPendingBadge(
         button.querySelector(':scope > .argus-pending-badge'),
@@ -758,6 +922,9 @@
     // "Health" report button among the instance's actions.
     document.querySelectorAll('li[data-testid]').forEach(function (li) {
       var instanceId = li.dataset.testid;
+      var instance = instanceById[instanceId];
+      if (instance) setHidden(li, !instanceMatchesFilter(instance));
+
       var actions = li.querySelector('.application-list-item__header__actions');
       upsertHealthButton(actions, instanceId, hasReportByInstanceId[instanceId] === true);
 
