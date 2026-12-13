@@ -5,6 +5,8 @@
  *   "Issues" (route instances/argus-issues) - active Argus issues
  *   "Alerts" (route instances/argus-alerts) - pending Argus alerts
  *
+ * and the same two as top-level views (navbar, after Applications) listing the entries of all instances,
+ * with leading Service and Instance columns (routes /issues and /alerts, also listed in routes.txt);
  * each with commands to acknowledge one entry or all of them. The Applications list links to these tabs
  * from its pending Issues/Alerts counts (see argus-wallboard-score.js), so keep the route names in sync.
  *
@@ -137,21 +139,47 @@
     },
   };
 
-  function createView(type) {
+  // Display name of an instance, as the Applications list shows it.
+  function instanceName(instance) {
+    return (instance.registration && instance.registration.serviceUrl) || instance.id;
+  }
+
+  /*
+   * Creates the view of one type, either for one instance (an instance tab, which gets the `instance`
+   * prop) or across all instances (a top-level view, which gets the `applications` prop from SBA's
+   * shell). The cross-instance view lists the entries of every instance exposing the endpoint (offline
+   * ones skipped), sorted by service then instance, with two extra leading columns: Service and Instance
+   * (a link to the instance's own tab). Acknowledgements go to the instance owning the entry;
+   * "Acknowledge all" goes to every instance listed.
+   */
+  function createView(type, global) {
     return {
-      props: {
-        instance: {
-          type: Object,
-          required: true,
-        },
-      },
+      props: global
+        ? { applications: { type: Array, default: function () { return []; } } }
+        : { instance: { type: Object, required: true } },
       inheritAttrs: false,
       data: function () {
         return {
           items: null,
-          error: null,
+          errors: [],
           busy: false,
         };
+      },
+      computed: {
+        // Identity of the instances queried; reloads when it changes (e.g. the first application
+        // list arrives, an instance registers or goes offline). Status-only changes are ignored.
+        sourcesKey: function () {
+          return this.sources()
+            .map(function (source) {
+              return source.instance.id;
+            })
+            .join(',');
+        },
+      },
+      watch: {
+        sourcesKey: function () {
+          this.reload();
+        },
       },
       mounted: function () {
         this.reload();
@@ -161,34 +189,104 @@
         clearInterval(this.timer);
       },
       methods: {
+        // The instances to query, each with its service name, sorted by service then instance.
+        sources: function () {
+          if (!global) return [{ service: null, instance: this.instance }];
+          var result = [];
+          (this.applications || []).forEach(function (application) {
+            (application.instances || []).forEach(function (instance) {
+              if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
+              if (!hasEndpoint(instance, type.endpoint)) return;
+              result.push({ service: application.name, instance: instance });
+            });
+          });
+          return result.sort(function (a, b) {
+            return a.service.localeCompare(b.service) || instanceName(a.instance).localeCompare(instanceName(b.instance));
+          });
+        },
+        // Not reactive on purpose (not in data): the instances keep their own axios clients.
+        instanceOf: function (instanceId) {
+          return (this.instancesById && this.instancesById[instanceId]) || null;
+        },
+        sourceError: function (source, error) {
+          var message = errorMessage(error);
+          return global ? source.service + ' (' + instanceName(source.instance) + '): ' + message : message;
+        },
         reload: function () {
           var vm = this;
-          return vm.instance.axios
-            .get('actuator/' + type.endpoint)
-            .then(function (response) {
-              vm.items = response.data || [];
-              vm.error = null;
-            })
-            .catch(function (error) {
-              vm.error = errorMessage(error);
+          var sources = vm.sources();
+          var sequence = (vm.sequence = (vm.sequence || 0) + 1);
+          return Promise.all(
+            sources.map(function (source) {
+              return source.instance.axios
+                .get('actuator/' + type.endpoint)
+                .then(function (response) {
+                  return { source: source, items: response.data || [] };
+                })
+                .catch(function (error) {
+                  return { source: source, error: vm.sourceError(source, error) };
+                });
+            }),
+          ).then(function (results) {
+            if (sequence !== vm.sequence) return; // a newer reload is under way
+            var items = [];
+            var errors = [];
+            var instancesById = {};
+            results.forEach(function (result) {
+              var instance = result.source.instance;
+              instancesById[instance.id] = instance;
+              if (result.error) {
+                errors.push(result.error);
+                return;
+              }
+              result.items.forEach(function (item) {
+                items.push({
+                  key: instance.id + '/' + item.id,
+                  service: result.source.service,
+                  instanceId: instance.id,
+                  instanceName: instanceName(instance),
+                  item: item,
+                });
+              });
             });
+            vm.instancesById = instancesById;
+            vm.items = items;
+            vm.errors = errors;
+          });
         },
-        acknowledge: function (id) {
+        // Acknowledges one entry of one instance (id given) or all entries of the given instances.
+        acknowledge: function (instanceIds, id) {
           var vm = this;
           if (vm.busy) return;
           vm.busy = true;
           var path = 'actuator/' + type.endpoint + (id ? '/' + encodeURIComponent(id) : '');
-          vm.instance.axios
-            .post(path, {}, JSON_HEADERS)
+          var failures = [];
+          Promise.all(
+            instanceIds.map(function (instanceId) {
+              var instance = vm.instanceOf(instanceId);
+              if (!instance) return null;
+              return instance.axios.post(path, {}, JSON_HEADERS).catch(function (error) {
+                failures.push(vm.sourceError({ service: vm.serviceOf(instanceId), instance: instance }, error));
+              });
+            }),
+          )
             .then(function () {
               return vm.reload();
             })
-            .catch(function (error) {
-              vm.error = errorMessage(error);
-            })
             .finally(function () {
+              vm.errors = failures.concat(vm.errors);
               vm.busy = false;
             });
+        },
+        serviceOf: function (instanceId) {
+          var row = (this.items || []).find(function (row) {
+            return row.instanceId === instanceId;
+          });
+          return row ? row.service : '';
+        },
+        openInstance: function (event, instanceId) {
+          event.preventDefault();
+          this.$router.push({ name: 'instances/argus-' + type.endpoint, params: { instanceId: instanceId } });
         },
       },
       render: function () {
@@ -208,6 +306,26 @@
           );
         }
 
+        function instanceCell(row) {
+          var route = { name: 'instances/argus-' + type.endpoint, params: { instanceId: row.instanceId } };
+          return h(
+            'td',
+            h(
+              'a',
+              {
+                href: vm.$router.resolve(route).href,
+                title: 'Show the ' + type.endpoint + ' of this instance',
+                onClick: function (event) {
+                  vm.openInstance(event, row.instanceId);
+                },
+              },
+              row.instanceName,
+            ),
+          );
+        }
+
+        var headers = (global ? ['Service', 'Instance'] : []).concat(type.headers);
+
         var table;
         if (vm.items === null) {
           table = h('div', { class: 'argus-empty' }, 'Loading...');
@@ -218,7 +336,7 @@
           // and lists them in the second.
           var topRow = [];
           var subRow = [];
-          type.headers.forEach(function (header) {
+          headers.forEach(function (header) {
             if (typeof header === 'string') {
               topRow.push(h('th', { rowspan: 2 }, header));
             } else {
@@ -232,17 +350,18 @@
             h('thead', [h('tr', topRow), h('tr', subRow)]),
             h(
               'tbody',
-              vm.items.map(function (item) {
-                var cells = type.cells(h, item);
+              vm.items.map(function (row) {
+                var cells = global ? [h('td', row.service), instanceCell(row)] : [];
+                cells = cells.concat(type.cells(h, row.item));
                 cells.push(
                   h(
                     'td',
                     button('Ack', 'Acknowledge this ' + type.singular, function () {
-                      vm.acknowledge(item.id);
+                      vm.acknowledge([row.instanceId], row.item.id);
                     }),
                   ),
                 );
-                return h('tr', { key: item.id }, cells);
+                return h('tr', { key: row.key }, cells);
               }),
             ),
           ]);
@@ -253,14 +372,28 @@
         if (count > 0) {
           actions.push(
             button('Acknowledge all', 'Acknowledge all ' + type.endpoint, function () {
-              vm.acknowledge(null);
+              var instanceIds = [];
+              vm.items.forEach(function (row) {
+                if (instanceIds.indexOf(row.instanceId) < 0) instanceIds.push(row.instanceId);
+              });
+              vm.acknowledge(instanceIds, null);
             }, true),
           );
         }
 
         var content = [];
-        if (vm.error) {
-          content.push(h('div', { class: 'message is-danger mb-4' }, [h('div', { class: 'message-body' }, vm.error)]));
+        if (vm.errors.length > 0) {
+          content.push(
+            h('div', { class: 'message is-danger mb-4' }, [
+              h(
+                'div',
+                { class: 'message-body' },
+                vm.errors.map(function (error) {
+                  return h('div', error);
+                }),
+              ),
+            ]),
+          );
         }
         // Same "white card with a titled header" look sba-panel gives Metrics/Beans/etc, reproduced
         // by hand since sba-panel isn't resolvable by tag name from a plain extension.
@@ -298,6 +431,23 @@
         isEnabled: function (context) {
           return hasEndpoint(context.instance, 'issues');
         },
+      });
+      // Top-level views, across all instances, right after Applications (order 0) and before Journal (100).
+      // Their paths are listed in routes.txt so the server serves the UI on a direct load of them.
+      // Names must not contain "instance": the navbar skips such views.
+      context.viewRegistry.addView({
+        name: 'argus-all-issues',
+        path: '/issues',
+        label: 'Issues',
+        order: 10,
+        component: createView(TYPES.issues, true),
+      });
+      context.viewRegistry.addView({
+        name: 'argus-all-alerts',
+        path: '/alerts',
+        label: 'Alerts',
+        order: 11,
+        component: createView(TYPES.alerts, true),
       });
       context.viewRegistry.addView({
         name: 'instances/argus-alerts',

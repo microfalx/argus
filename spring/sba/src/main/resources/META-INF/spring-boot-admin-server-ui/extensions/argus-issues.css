@@ -1,5 +1,5 @@
-/* Styles for the "Issues & Alerts" instance tab (argus-issues.js). Plain CSS on purpose: SBA ships a
-   purged Tailwind build, so utility classes that SBA itself does not use are not available. */
+/* Styles for the Issues and Alerts views, per instance and across instances (argus-issues.js). Plain
+   CSS on purpose: SBA ships a purged Tailwind build, so utility classes that SBA itself does not use are not available. */
 
 .argus-table-wrapper {
   overflow-x: auto;
@@ -142,4 +142,13 @@
 
 .argus-btn-primary:hover:not(:disabled) {
   background: #15803d;
+}
+
+/* Instance column of the cross-instance Issues/Alerts views: links to the instance's own tab. */
+.argus-table td a {
+  color: #15803d;
+}
+
+.argus-table td a:hover {
+  text-decoration: underline;
 }
