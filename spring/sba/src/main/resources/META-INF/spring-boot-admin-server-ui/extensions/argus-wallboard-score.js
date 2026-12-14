@@ -7,7 +7,7 @@
  * one and show it in the same kind of dialog. The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
  * "Issues"/"Alerts" instance tabs registered by argus-issues.js, and its toolbar gets an
- * "All | Faulty | Impacted" filter on the health score range. Loaded automatically by SBA
+ * "All | Impacted | Faulty" filter on the health score range. Loaded automatically by SBA
  * because it lives under META-INF/spring-boot-admin-server-ui/extensions/ (see UiExtensionsScanner).
  *
  * Both views are Vue-rendered components we do not own, so instead of replacing them we
@@ -372,14 +372,14 @@
   }
 
   // Score range of a value, shared by the pill colors and the Applications list score filter so a
-  // yellow pill is always "faulty" and a red one always "impacted".
+  // yellow pill is always "impacted" and a red one always "faulty".
   function scoreLevel(score) {
     if (score > THRESHOLD_WARNING) return 'healthy';
-    if (score >= THRESHOLD_ERROR) return 'faulty';
-    return 'impacted';
+    if (score >= THRESHOLD_ERROR) return 'impacted';
+    return 'faulty';
   }
 
-  var LEVEL_CLASS = { healthy: 'argus-health-green', faulty: 'argus-health-yellow', impacted: 'argus-health-red' };
+  var LEVEL_CLASS = { healthy: 'argus-health-green', impacted: 'argus-health-yellow', faulty: 'argus-health-red' };
 
   function severityClass(score) {
     return LEVEL_CLASS[scoreLevel(score)];
@@ -801,21 +801,21 @@
     });
   }
 
-  // Applications list score filter: "All", "Faulty" (yellow, THRESHOLD_ERROR..THRESHOLD_WARNING) or
-  // "Impacted" (red, below THRESHOLD_ERROR). It only hides what SBA rendered (on top of SBA's own text
+  // Applications list score filter: "All", "Impacted" (yellow, THRESHOLD_ERROR..THRESHOLD_WARNING) or
+  // "Faulty" (red, below THRESHOLD_ERROR). It only hides what SBA rendered (on top of SBA's own text
   // filter): a service is shown when at least one of its instances is in the selected range, and an
   // expanded service only shows those instances. Instances without a score only show under "All".
   // Hiding uses an attribute rather than a class, because Vue rewrites `class` when it patches it.
   var SCORE_FILTERS = [
     { key: 'all', label: 'All', title: 'Show all instances' },
     {
-      key: 'faulty',
-      label: 'Faulty',
+      key: 'impacted',
+      label: 'Impacted',
       title: 'Show instances in the warning range (health score ' + THRESHOLD_ERROR + ' - ' + THRESHOLD_WARNING + ')',
     },
     {
-      key: 'impacted',
-      label: 'Impacted',
+      key: 'faulty',
+      label: 'Faulty',
       title: 'Show instances in the error range (health score below ' + THRESHOLD_ERROR + ')',
     },
   ];
@@ -863,7 +863,7 @@
   }
 
   function countByFilter(applications) {
-    var counts = { all: 0, faulty: 0, impacted: 0 };
+    var counts = { all: 0, impacted: 0, faulty: 0 };
     applications.forEach(function (application) {
       (application.instances || []).forEach(function (instance) {
         counts.all++;
@@ -876,7 +876,7 @@
     return counts;
   }
 
-  // "All n | Faulty n | Impacted n" segmented control, appended last to the Applications toolbar
+  // "All n | Impacted n | Faulty n" segmented control, appended last to the Applications toolbar
   // (after SBA's text filter) so Vue's own patching, which anchors on its own nodes, leaves it alone.
   // Built once, then only updated in place when the counts or the selection change.
   function upsertScoreFilter(counts) {

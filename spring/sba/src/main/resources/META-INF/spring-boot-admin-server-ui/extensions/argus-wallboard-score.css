@@ -262,7 +262,7 @@
   color: #6b7280;
 }
 
-/* Applications list: "All | Faulty | Impacted" health score filter, at the end of the toolbar
+/* Applications list: "All | Impacted | Faulty" health score filter, at the end of the toolbar
    after SBA's text filter. Each option shows how many instances fall in its range. */
 .argus-score-filter {
   display: flex;
@@ -326,12 +326,12 @@
   background-color: #fff;
 }
 
-.argus-score-filter__option--faulty .argus-score-filter__count--some {
+.argus-score-filter__option--impacted .argus-score-filter__count--some {
   background-color: var(--color-yellow-500);
   color: #1a1a1a;
 }
 
-.argus-score-filter__option--impacted .argus-score-filter__count--some {
+.argus-score-filter__option--faulty .argus-score-filter__count--some {
   background-color: var(--color-red-400);
   color: #fff;
 }

@@ -482,8 +482,8 @@ Argus ships three layered Spring modules:
       (worst score across instances) and per-instance, without modifying SBA's own Vue components. Hovering a
       badge lists the worst items behind the score.
     * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row, colored by severity.
-    * Pending Issues/Alerts counts on each instance row and application group, and an **All / Faulty /
-      Impacted** filter on the Applications list.
+    * Pending Issues/Alerts counts on each instance row and application group, and an **All / Impacted /
+      Faulty** filter on the Applications list.
     * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,
       with acknowledgement.
     * Instance actions on the Applications list: the health report overview, plus **Thread Dump**, **Memory
@@ -529,13 +529,13 @@ see right away which component(s) brought the score down without leaving the app
 ![Spring Boot Admin applications list with health overview](docs/images/sba-applications-health-overview.png "Health Report overlay for the heimdall instance (score 5.1): the full report as an indented tree - JVM (Memory, GC, File System, Other), Alerts, Issues, Logger - each item with its colored score and the value behind it")
 
 When the fleet is large, the healthy instances are mostly noise. The toolbar of the Applications list gets an
-**All / Faulty / Impacted** filter on the health score. **Faulty** keeps instances in the warning (yellow)
-range, **Impacted** those in the error (red) range. An application stays visible while at least one of its
+**All / Impacted / Faulty** filter on the health score. **Impacted** keeps instances in the warning (yellow)
+range, **Faulty** those in the error (red) range. An application stays visible while at least one of its
 instances matches, and an expanded application only shows the matching instances. Each option shows how many
 instances it matches. The filter works on top of SBA's own text filter, and the browser remembers the choice.
 
-<!-- TODO: add screenshot docs/images/sba-applications-score-filter.png - capture the Applications list toolbar with the All / Faulty / Impacted filter (counts visible), "Faulty" or "Impacted" selected, and the list below reduced to the matching applications/instances -->
-![Spring Boot Admin applications list – score filter](docs/images/sba-applications-score-filter.png "The All / Faulty / Impacted filter in the Applications list toolbar, with Impacted selected: only applications with an instance in the red range are listed")
+<!-- TODO: add screenshot docs/images/sba-applications-score-filter.png - capture the Applications list toolbar with the All / Impacted / Faulty filter (counts visible), "Impacted" or "Faulty" selected, and the list below reduced to the matching applications/instances -->
+![Spring Boot Admin applications list – score filter](docs/images/sba-applications-score-filter.png "The All / Impacted / Faulty filter in the Applications list toolbar, with Faulty selected: only applications with an instance in the red range are listed")
 
 Instances also show their pending **Issues** and **Alerts**: a count per instance, summed on the application
 group title, colored by the highest severity among them. Hovering a count lists the first entries, and clicking

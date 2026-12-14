@@ -26,21 +26,33 @@ import static net.microfalx.lang.StringUtils.toIdentifier;
 /**
  * A rating assigned to a resource to indicate the health of that resource.
  * <p>
- * The outcome of the assessment is represented by a score is a value between 1 and 5, 1 being completely "faulty" and 5 being completely "healthy". The score is
- * calculated based on the thresholds defined for various internal services/metrics.
+ * The outcome of the assessment is represented by a score between {@link #MIN} (1, completely "faulty") and
+ * {@link #MAX} (10, completely "healthy"). The score is calculated based on the thresholds defined for various
+ * internal services/metrics.
  * <p>
  * The score is linearly extrapolated by applying the following algorithm:
  * <ul>
- * <li>metrics below warning move the score towards 5</li>
- * <li>metrics above error move the score towards 1</li>
- * <li>metrics between warning and error map to a value between 2 and 4</li>
+ * <li>metrics below warning move the score towards {@link #MAX}</li>
+ * <li>metrics above error move the score towards {@link #MIN}</li>
+ * <li>metrics between warning and error map to a value between {@link #ERROR} and {@link #WARNING}</li>
  * </ul>
  * <p>
+ * The score falls in one of three areas:
+ * <ul>
+ * <li><b>healthy</b> - at or above {@link #WARNING}: the resource works as expected, no action is needed</li>
+ * <li><b>impacted</b> - between {@link #ERROR} and {@link #WARNING}: the resource still works, but it is not in
+ * an optimal state (degraded performance, warnings, resources running low); it should be looked at, but it is not
+ * an emergency</li>
+ * <li><b>faulty</b> - below {@link #ERROR}: the resource has major problems (errors, exhausted resources, failing
+ * dependencies) and it is likely not doing its job; it needs attention right away</li>
+ * </ul>
  * <pre>
- * Score:        5 -------- 4 -------- 2 -------- 1
+ * Score:       10 -------- 7 -------- 4 -------- 1
  * Thresholds:           warning     error
- * Areas:       healthy    with issues   faulty
+ * Areas:         healthy    impacted    faulty
  * </pre>
+ * The {@link Severity severity} refines these areas: {@link Severity#OK} is healthy, {@link Severity#LOW} and
+ * {@link Severity#MEDIUM} are impacted, {@link Severity#HIGH} and {@link Severity#CRITICAL} are faulty.
  */
 @Getter
 @ToString(callSuper = true)
@@ -192,7 +204,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
     /**
      * Returns the final score, which is the score of the item with the lowest score.
      *
-     * @return a value between 1 and 5
+     * @return a value between {@link Health#MIN} and {@link Health#MAX}
      */
     public float getScore() {
         return getLowest().map(Item::getScore).orElse(MAX);
@@ -678,7 +690,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
          * Returns the score for this group, which is the score of the item with
          * the lowest score.
          *
-         * @return a value between 1 and 5
+         * @return a value between {@link Health#MIN} and {@link Health#MAX}
          */
         public float getScore() {
             return getLowest().map(Item::getScore).orElse(5f);
