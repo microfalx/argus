@@ -139,9 +139,12 @@
     },
   };
 
-  // Display name of an instance, as the Applications list shows it.
+  // Display name of an instance: its service URL (as the Applications list shows it) without the
+  // http(s):// prefix and any trailing slash, so just the host[:port][/path] remains.
   function instanceName(instance) {
-    return (instance.registration && instance.registration.serviceUrl) || instance.id;
+    var url = instance.registration && instance.registration.serviceUrl;
+    if (!url) return instance.id;
+    return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || instance.id;
   }
 
   /*
