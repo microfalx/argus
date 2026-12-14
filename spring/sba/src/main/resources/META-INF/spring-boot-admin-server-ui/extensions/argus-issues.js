@@ -109,7 +109,7 @@
       title: 'Issues',
       singular: 'issue',
       empty: 'No active issues',
-      headers: ['Type', 'Severity', 'Module', 'Issue', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Acknowledged', ''],
+      headers: ['Type', 'Severity', 'Module', 'Issue', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Ack.', ''],
       cells: function (h, issue) {
         return [
           h('td', label(issue.type)),
@@ -128,7 +128,7 @@
       title: 'Alerts',
       singular: 'alert',
       empty: 'No pending alerts',
-      headers: ['Failure Type', 'Severity', 'Message', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Acknowledged', ''],
+      headers: ['Failure Type', 'Severity', 'Message', OCCURRENCES_HEADER, DETECTED_HEADER, 'Last Ack.', ''],
       cells: function (h, alert) {
         return [
           h('td', { title: alert.failureClass }, alert.failureType || '-'),
