@@ -852,6 +852,11 @@ public final class Health extends IdentityAware<String> implements Timestampable
         private final float value;
 
         /**
+         * The minimum score of the item; if set (not {@link Health#NA}), the score never drops below this value.
+         */
+        private float minimumScore = NA;
+
+        /**
          * Holds the trend of the scores for this group and its subgroups.
          */
         private TrendStatisticalSummary trend;
@@ -953,6 +958,32 @@ public final class Health extends IdentityAware<String> implements Timestampable
             this.setName(name);
             this.score = Health.normalize(score);
             this.value = value;
+        }
+
+        /**
+         * Returns the score of the item.
+         * <p>
+         * If a {@link #getMinimumScore() minimum score} is set, the score falls back to the minimum score
+         * when it would be lower.
+         *
+         * @return the score
+         */
+        @Override
+        public float getScore() {
+            if (score == NA || minimumScore == NA) return score;
+            return Math.max(score, minimumScore);
+        }
+
+        /**
+         * Creates a new item with a minimum score; the score of the item never drops below this value.
+         *
+         * @param minimumScore the minimum score, {@link Health#NA} to remove it
+         * @return a new instance
+         */
+        public Item withMinimumScore(float minimumScore) {
+            Item copy = (Item) copy();
+            copy.minimumScore = Health.normalize(minimumScore);
+            return copy;
         }
 
         /**

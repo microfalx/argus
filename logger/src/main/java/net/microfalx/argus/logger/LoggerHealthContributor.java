@@ -39,22 +39,30 @@ public class LoggerHealthContributor extends AbstractHealthContributor {
 
         Health.Group warningGroup = group.getGroup(WARNING_GROUP);
         int[] warningCounts = loggerService.getWarningCounts();
-        warningGroup.update(asCounterItem(shouldAlertForStartup() ? WARNING_STARTUP : WARNING_STARTUP_NA, LoggerUtils.countAt(warningCounts, 0)));
-        warningGroup.update(asCounterItem(WARNING_5M, LoggerUtils.countAt(warningCounts, 1)));
-        warningGroup.update(asCounterItem(WARNING_1H, LoggerUtils.countAt(warningCounts, 2)));
-        warningGroup.update(asCounterItem(WARNING_24H, LoggerUtils.countAt(warningCounts, 3)));
+        warningGroup.update(asLoggerItem(shouldAlertForStartup() ? WARNING_STARTUP : WARNING_STARTUP_NA, LoggerUtils.countAt(warningCounts, 0)));
+        warningGroup.update(asLoggerItem(WARNING_5M, LoggerUtils.countAt(warningCounts, 1)));
+        warningGroup.update(asLoggerItem(WARNING_1H, LoggerUtils.countAt(warningCounts, 2)));
+        warningGroup.update(asLoggerItem(WARNING_24H, LoggerUtils.countAt(warningCounts, 3)));
 
         Health.Group errorGroup = group.getGroup(ERROR_GROUP);
         int[] errorCounts = loggerService.getErrorCounts();
-        errorGroup.update(asCounterItem(shouldAlertForStartup() ? ERROR_STARTUP : ERROR_STARTUP_NA, LoggerUtils.countAt(errorCounts, 0)));
-        errorGroup.update(asCounterItem(ERROR_5M, LoggerUtils.countAt(errorCounts, 1)));
-        errorGroup.update(asCounterItem(ERROR_1H, LoggerUtils.countAt(errorCounts, 2)));
-        errorGroup.update(asCounterItem(ERROR_24H, LoggerUtils.countAt(errorCounts, 3)));
+        errorGroup.update(asLoggerItem(shouldAlertForStartup() ? ERROR_STARTUP : ERROR_STARTUP_NA, LoggerUtils.countAt(errorCounts, 0)));
+        errorGroup.update(asLoggerItem(ERROR_5M, LoggerUtils.countAt(errorCounts, 1)));
+        errorGroup.update(asLoggerItem(ERROR_1H, LoggerUtils.countAt(errorCounts, 2)));
+        errorGroup.update(asLoggerItem(ERROR_24H, LoggerUtils.countAt(errorCounts, 3)));
     }
 
     @Override
     public Collection<Thresholds> getThresholds() {
         return List.of(WARNING_5M, WARNING_1H, WARNING_24H, ERROR_5M, ERROR_1H, ERROR_24H);
+    }
+
+    /**
+     * Creates a counter item limited to {@link Health#BAD}: logging alone is not a good reason to bring the
+     * score down to the minimum.
+     */
+    private Health.Item asLoggerItem(Thresholds thresholds, int value) {
+        return asCounterItem(thresholds, value).withMinimumScore(Health.BAD);
     }
 
     private boolean shouldAlertForStartup() {
