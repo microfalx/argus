@@ -86,8 +86,7 @@
   function tooltip(instance, named) {
     var report = extractReport(instance);
     if (!report) return null;
-    var name = (instance.registration && instance.registration.serviceUrl) || instance.id;
-    return named ? 'Lowest score: ' + name + '\n\n' + report : report;
+    return named ? 'Lowest score: ' + instanceName(instance) + '\n\n' + report : report;
   }
 
   function computeStats(application) {
@@ -193,8 +192,26 @@
     }
   }
 
+  // A URL without the http(s):// prefix and any trailing slash, so just the host[:port][/path] remains.
+  function shortUrl(url) {
+    return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  }
+
+  // Display name of an instance: its service URL as shortUrl gives it, as the Issues/Alerts views show it.
   function instanceName(instance) {
-    return (instance.registration && instance.registration.serviceUrl) || instance.id;
+    var url = instance.registration && instance.registration.serviceUrl;
+    return (url && shortUrl(url)) || instance.id;
+  }
+
+  // SBA's instance row (ItemInformation) shows the full service URL; show it as instanceName does.
+  // The full URL stays in the row's tooltip and homepage link. Vue sets this text once from a constant,
+  // so it is not written back on later renders.
+  function shortenInstanceUrl(info) {
+    var urlElement = info.querySelector(':scope > div:first-child > .text-ellipsis');
+    if (!urlElement) return;
+    var text = urlElement.textContent;
+    var short = shortUrl(text);
+    if (short && short !== text) urlElement.textContent = short;
   }
 
   function instanceHasEndpoint(instance, id) {
@@ -633,7 +650,7 @@
 
     var heading = document.createElement('h4');
     var label = document.createElement('span');
-    label.textContent = (instance.registration && instance.registration.serviceUrl) || instance.id;
+    label.textContent = instanceName(instance);
     heading.appendChild(label);
     var score = extractScore(instance);
     if (score !== null) {
@@ -1020,6 +1037,7 @@
 
       var info = li.querySelector('.instance-item-information');
       if (!info) return;
+      shortenInstanceUrl(info);
 
       // Order after the instance info: pending Issues/Alerts badge, logs badge, then Health badge.
       upsertPendingBadge(
