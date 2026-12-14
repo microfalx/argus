@@ -135,7 +135,7 @@ result of each instance stays in the tab (and in the dialog) until the page is r
 
 * **Thread Dump**: the `jstack` format, with thread states, full stack traces, the locks each thread holds or
   waits for, and deadlock detection.
-  ![Spring Boot Admin instance Thread Dump tab](images/sba-applications-thread-dump-dialog.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
+  ![Spring Boot Admin instance Thread Dump tab](images/sba-instance-thread-dump-tab.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
 * **Memory Histogram**: the number of instances and bytes per class, largest first, the same output as
   `jmap -histo`.
   ![Spring Boot Admin instance Memory Histogram tab](images/sba-instance-memory-histogram-tab.png "The Memory Histogram tab: the class histogram of live objects (instances and bytes per class, largest first)")
