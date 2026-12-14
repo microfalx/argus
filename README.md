@@ -297,9 +297,9 @@ is. A `Health` instance is a tree of named **groups** (e.g. "JVM" → "Memory" �
 healthy):
 
 ```
-Score:        10 -------- 7 -------- 4 -------- 1
-Thresholds:            warning     error
-Areas:        healthy    with issues   faulty
+ Score:       10 -------- 7 -------- 4 -------- 1
+ Thresholds:           warning     error
+ Areas:         healthy    impacted    faulty
 ```
 
 * The score of a group (and of the `Health` instance itself) is always the score of its **worst** item —
