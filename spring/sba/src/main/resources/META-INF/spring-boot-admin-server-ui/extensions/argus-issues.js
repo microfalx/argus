@@ -6,7 +6,8 @@
  *   "Alerts" (route instances/argus-alerts) - pending Argus alerts
  *
  * and the same two as top-level views (navbar, after Applications) listing the entries of all instances,
- * with leading Service and Instance columns (routes /issues and /alerts, also listed in routes.txt);
+ * with leading Service and Instance columns (routes /issues and /alerts, also listed in routes.txt), their
+ * navbar labels carrying a count of the pending entries (as do the instance tabs; see createCountHandle);
  * each with commands to acknowledge one entry or all of them. The Applications list links to these tabs
  * from its pending Issues/Alerts counts (see argus-wallboard-score.js), so keep the route names in sync.
  *
@@ -148,6 +149,144 @@
   }
 
   /*
+   * Counts shown next to the "Issues"/"Alerts" labels, in the navbar (totals across all instances, as
+   * the top-level views show them in their titles) and in an instance's "Health" side menu (that
+   * instance's own, as its tabs show them). Taken from the "issues"/"alerts" health indicators (their
+   * "count" detail is the size of the same list the endpoints return), with one health request per
+   * instance every REFRESH_INTERVAL while any of these labels is shown. The views also publish their
+   * own row count on every reload, so a label matches the title next to it right away.
+   *
+   * Shape: { issues, alerts, byInstance: { <instanceId>: { issues, alerts } } }, null while unknown.
+   */
+  var counts = null;
+  var countsTimer = null;
+  var countsUsers = 0;
+  var countsSequence = 0;
+  var COUNT_KEYS = ['issues', 'alerts'];
+
+  function getCounts() {
+    if (!counts) counts = globalThis.Vue.reactive({ issues: null, alerts: null, byInstance: {} });
+    return counts;
+  }
+
+  function setInstanceCount(instanceId, key, value) {
+    var byInstance = getCounts().byInstance;
+    if (!byInstance[instanceId]) byInstance[instanceId] = { issues: null, alerts: null };
+    byInstance[instanceId][key] = value;
+  }
+
+  function applicationList() {
+    var useStore = globalThis.SBA && globalThis.SBA.useApplicationStore;
+    if (typeof useStore !== 'function') return [];
+    try {
+      var applications = useStore().applications;
+      return (applications && applications.value) || [];
+    } catch (e) {
+      return []; // store not created yet
+    }
+  }
+
+  function refreshCounts() {
+    var sequence = ++countsSequence;
+    var requests = [];
+    applicationList().forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
+        if (!instance.axios || !hasEndpoint(instance, 'health')) return;
+        requests.push(
+          instance.axios
+            .get('actuator/health', {
+              headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
+              // DOWN/OUT_OF_SERVICE answer with 503 but still carry the components.
+              validateStatus: function (status) {
+                return status === 200 || status === 503;
+              },
+            })
+            .then(function (response) {
+              return { id: instance.id, components: (response.data && response.data.components) || {} };
+            })
+            .catch(function () {
+              return { id: instance.id, components: null };
+            }),
+        );
+      });
+    });
+    return Promise.all(requests).then(function (results) {
+      if (sequence !== countsSequence) return; // a newer refresh is under way
+      var state = getCounts();
+      COUNT_KEYS.forEach(function (key) {
+        var total = 0;
+        results.forEach(function (result) {
+          var indicator = result.components && result.components[key];
+          var count = indicator && indicator.details && indicator.details.count;
+          // An instance that did not answer keeps its last known count.
+          if (result.components) setInstanceCount(result.id, key, typeof count === 'number' ? count : 0);
+          var known = state.byInstance[result.id] && state.byInstance[result.id][key];
+          total += typeof known === 'number' ? known : 0;
+        });
+        state[key] = total;
+      });
+    });
+  }
+
+  /*
+   * Label with a superscript count pill (hidden only while the count is still unknown). In the navbar (perInstance false)
+   * it shows the total; in the instance side menu, the count of the instance in the current route.
+   */
+  function createCountHandle(type, perInstance) {
+    return {
+      computed: {
+        count: function () {
+          var state = getCounts();
+          if (!perInstance) return state[type.endpoint];
+          var instanceId = this.$route && this.$route.params && this.$route.params.instanceId;
+          var entry = instanceId && state.byInstance[instanceId];
+          return entry ? entry[type.endpoint] : null;
+        },
+        // Identity of the registered instances: refreshes as soon as they are known or change.
+        instancesKey: function () {
+          return applicationList()
+            .map(function (application) {
+              return (application.instances || [])
+                .map(function (instance) {
+                  return instance.id;
+                })
+                .join(',');
+            })
+            .join(';');
+        },
+      },
+      watch: {
+        instancesKey: function () {
+          refreshCounts();
+        },
+      },
+      mounted: function () {
+        if (countsUsers++ === 0) {
+          refreshCounts();
+          countsTimer = setInterval(refreshCounts, REFRESH_INTERVAL);
+        }
+      },
+      beforeUnmount: function () {
+        if (--countsUsers === 0) {
+          clearInterval(countsTimer);
+          countsTimer = null;
+        }
+      },
+      render: function () {
+        var h = globalThis.Vue.h;
+        var count = this.count;
+        return h('span', { class: 'argus-nav-label' }, [
+          type.title,
+          typeof count === 'number'
+            ? h('sup', { class: 'argus-count argus-nav-count' + (perInstance ? '' : ' argus-navbar-count'), title: count + ' pending ' + type.endpoint }, String(count))
+            : null,
+        ]);
+      },
+    };
+  }
+
+  /*
    * Creates the view of one type, either for one instance (an instance tab, which gets the `instance`
    * prop) or across all instances (a top-level view, which gets the `applications` prop from SBA's
    * shell). The cross-instance view lists the entries of every instance exposing the endpoint (offline
@@ -255,6 +394,11 @@
             vm.instancesById = instancesById;
             vm.items = items;
             vm.errors = errors;
+            // Keep the navbar / side menu count in step with this title (only when every instance answered).
+            if (errors.length === 0) {
+              if (global) getCounts()[type.endpoint] = items.length;
+              else setInstanceCount(vm.instance.id, type.endpoint, items.length);
+            }
           });
         },
         // Acknowledges one entry of one instance (id given) or all entries of the given instances.
@@ -274,6 +418,7 @@
             }),
           )
             .then(function () {
+              if (!global) refreshCounts();
               return vm.reload();
             })
             .finally(function () {
@@ -408,7 +553,7 @@
               [
                 h('h3', { class: 'text-lg leading-6 font-medium text-gray-900 flex-1' }, [
                   type.title,
-                  h('span', { class: 'argus-count' }, String(count)),
+                  h('sup', { class: 'argus-count' }, String(count)),
                 ]),
               ].concat(actions),
             ),
@@ -428,6 +573,7 @@
         parent: 'instances',
         path: 'argus-issues',
         label: 'Issues',
+        handle: createCountHandle(TYPES.issues, true),
         group: HEALTH_GROUP,
         order: 953,
         component: createView(TYPES.issues),
@@ -442,6 +588,7 @@
         name: 'argus-all-issues',
         path: '/issues',
         label: 'Issues',
+        handle: createCountHandle(TYPES.issues, false),
         order: 10,
         component: createView(TYPES.issues, true),
       });
@@ -449,6 +596,7 @@
         name: 'argus-all-alerts',
         path: '/alerts',
         label: 'Alerts',
+        handle: createCountHandle(TYPES.alerts, false),
         order: 11,
         component: createView(TYPES.alerts, true),
       });
@@ -457,6 +605,7 @@
         parent: 'instances',
         path: 'argus-alerts',
         label: 'Alerts',
+        handle: createCountHandle(TYPES.alerts, true),
         group: HEALTH_GROUP,
         order: 952,
         component: createView(TYPES.alerts),

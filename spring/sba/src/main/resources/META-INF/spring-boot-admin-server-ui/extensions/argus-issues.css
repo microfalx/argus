@@ -90,15 +90,32 @@
   color: #6b7280;
 }
 
+/* Count pill, raised as a superscript: next to the view title and the navbar / side menu labels.
+   Medium gray on the light backgrounds (title, instance side menu). */
 .argus-count {
   display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0 0.5rem;
+  margin-left: 0.25rem;
+  padding: 0 0.4rem;
   border-radius: 9999px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 0.8125rem;
-  vertical-align: middle;
+  background: #d1d5db;
+  color: #1f2937;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  vertical-align: super;
+}
+
+/* Smaller in the navbar, and kept from growing the line height of the link. */
+.argus-nav-count {
+  font-size: 0.625rem;
+  line-height: 1rem;
+  padding: 0 0.35rem;
+}
+
+/* Top navbar: its background is almost black, so a dark gray pill with light text. */
+.argus-navbar-count {
+  background: #4b5563;
+  color: #f3f4f6;
 }
 
 .argus-badge {
