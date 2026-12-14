@@ -31,7 +31,7 @@
     </parent>
 
     <name>Argus :: BOM</name>
-    <description>Bill of Materials for resources</description>
+    <description>Bill of Materials for the Argus modules</description>
 
     <dependencyManagement>
         <dependencies>
@@ -56,18 +56,6 @@
 
             <dependency>
                 <groupId>net.microfalx.argus</groupId>
-                <artifactId>argus-inspector</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>net.microfalx.argus</groupId>
-                <artifactId>argus-monitor</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>net.microfalx.argus</groupId>
                 <artifactId>argus-logger</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -81,6 +69,12 @@
             <dependency>
                 <groupId>net.microfalx.argus</groupId>
                 <artifactId>argus-database</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>net.microfalx.argus</groupId>
+                <artifactId>argus-broker</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

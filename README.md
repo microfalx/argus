@@ -8,6 +8,21 @@ happen, and render all of that into a single, self-contained HTML report. When t
 Spring Boot service, Argus also exposes the same information through Actuator and, if present, through
 Spring Boot Admin.
 
+## Contents
+
+* [Introduction](#introduction)
+* [Scope](#scope)
+* [Getting started](#getting-started)
+* [Core concepts](#core-concepts)
+* [Self-diagnostics](#self-diagnostics)
+* [Architecture](#architecture)
+* [HTML report](#html-report)
+* [Spring Boot integration](#spring-boot-integration)
+  ([Spring Boot Admin walkthrough](docs/spring-boot-admin.md))
+* [Configuration](#configuration)
+* [Security](#security)
+* [License](#license)
+
 ## Introduction
 
 Most monitoring stacks answer "is it up?" from the outside, by polling an endpoint or scraping metrics into
@@ -23,11 +38,11 @@ This makes Argus useful in three situations that external monitoring struggles w
   without a round-trip to an external system. When CPU or memory runs hot, it also records *why*, collecting
   a Java Flight Recorder recording on its own while the problem is still happening (see
   [Self-diagnostics](#self-diagnostics)).
-* **Self-healing** — beyond notifying administrators that a service is struggling, a service in a genuinely
-  unrecoverable state (score below a configurable floor, `1.2` by default — just above `Health.MIN`) can
+* **Self-healing** *(planned)* — beyond notifying administrators that a service is struggling, a service in a
+  genuinely unrecoverable state (score below a configurable floor, just above `Health.MIN`) will be able to
   self-terminate rather than keep serving traffic in a broken state, relying on the surrounding orchestration
-  engine (Kubernetes, a process supervisor, ...) to restart the instance. This is the same intent behind the
-  `Health.Policy.RESTART_IF_NEEDED` item policy.
+  engine (Kubernetes, a process supervisor, ...) to restart the instance. The `Health.Policy.RESTART_IF_NEEDED`
+  item policy already marks the items meant to trigger it, but nothing acts on it yet.
 * **Support/incident response** — a single HTML report, downloadable or emailed on a schedule or on
   degradation, gives a human everything needed to triage an incident, offline, without needing access to a
   monitoring stack.
@@ -69,8 +84,8 @@ Argus adds to the mix is a *judgment* about the process, not just a view of it:
 * **Continuous self-assessment, not on-demand investigation.** Arthas-style tools are attached by an
   engineer once something already looks wrong; Spring Boot Admin needs a separate server that can reach the
   instance; BootUI is intentionally limited to local development. Argus runs in production, in-process, all
-  the time, with or without Spring Boot, and can act on its own health — including self-terminating when the
-  score falls below a floor so the orchestrator restarts the instance.
+  the time, with or without Spring Boot, and acts on its own health — for example by collecting a flight
+  recording when CPU or memory runs hot.
 * **Issues and alerts feed the score.** Problems a service reports about itself (`Issue`) and spikes of
   `WARN`/`ERROR` log events (`Alert`) are first-class inputs to the health score rather than something an
   operator has to correlate by hand.
@@ -109,6 +124,167 @@ It intentionally does *not* try to be a metrics time-series store, a tracing sys
 centralized observability — it builds on top of companion libraries (`metrics`, `tracing`, `jvm`) for the
 low-level data and focuses on turning that data into a single, actionable health signal and a human-readable
 report.
+
+## Getting started
+
+### Requirements
+
+* Java 21
+* Maven 3.x
+* For the Spring modules: Spring Boot 3.5 and, for the fleet view, Spring Boot Admin 3.5 (the build uses Spring
+  Boot 3.5.16 and Spring Boot Admin 3.5.11).
+
+Argus depends on other `net.microfalx` libraries (`lang`, `metrics`, `tracing`, `jvm`, `resource`, `registry`,
+...), which are published to Maven Central and resolve without extra repositories.
+
+### Building
+
+Argus is currently at `1.0.0-SNAPSHOT` and isn't published yet. Build it and install it into your local Maven
+repository:
+
+```sh
+mvn install
+```
+
+Add `-DskipTests` to skip the tests.
+
+### Adding Argus to an application
+
+Import the BOM once, so all Argus modules share one version:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>net.microfalx.argus</groupId>
+            <artifactId>argus-bom</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+Then add the modules you need. A **Spring Boot** service usually needs only the Actuator module, which brings
+`argus-core`, `argus-logger`, `argus-diagnostics` and `argus-spring-core` (and through it `argus-report`) with it:
+
+```xml
+<dependency>
+    <groupId>net.microfalx.argus</groupId>
+    <artifactId>argus-spring-actuator</artifactId>
+</dependency>
+```
+
+Expose the Argus endpoints next to `health`, and show the health details so Spring Boot Admin can read them
+(secure them first, see [Security](#security)):
+
+```properties
+management.endpoints.web.exposure.include=health,info,resource,issues,alerts,diagnostics
+management.endpoint.health.show-details=when-authorized
+```
+
+Each Argus health indicator can be turned off like any Actuator indicator, with
+`management.health.<name>.enabled=false`, where `<name>` is `health`, `logger`, `issues` or `alerts`.
+
+Two parts are left to the application:
+
+* **Serving the HTML report.** `argus-spring-core` defines the
+  [`ReportController`](spring/core/src/main/java/net/microfalx/argus/spring/report/ReportController.java) contract
+  (served at `/support/report`, the path `HealthHealthIndicator` advertises) and a `ReportHelper` that does the
+  rendering. The application implements the controller and decides who may see the report:
+
+  ```java
+  @RestController
+  @RequestMapping(ReportController.PATH)
+  public class MyReportController implements ReportController {
+
+      private final ReportHelper helper = new ReportHelper(
+              () -> ReportService.getInstance().createReport(),
+              token -> { if (!isAllowed(token)) throw new SecurityException("Not allowed"); });
+
+      @Override
+      public ResponseEntity<StreamingResponseBody> home(boolean dynamic, boolean secure, String token, String theme,
+                                                        String navTheme, boolean navCollapsed) {
+          return helper.home(dynamic, secure, token, theme, navTheme, navCollapsed);
+      }
+
+      @Override
+      public ResponseEntity<StreamingResponseBody> fragment(String id, boolean dynamic, boolean secure, String token) {
+          return helper.fragment(id, dynamic, secure, token);
+      }
+  }
+  ```
+
+  The `argus-spring-deploy` [`ReportController`](spring/deploy/src/main/java/net/microfalx/argus/spring/deploy/ReportController.java)
+  is a complete example: it accepts logged-in users and requests carrying the report token.
+* **Signaling that the application is ready.** Some services wait for it before they start (the startup
+  diagnostics baseline, the startup report). Call `ServiceLocator.current().ready()` once the application has
+  started, for example from an `ApplicationStartedEvent` listener, as
+  [`ArgusApplicationListener`](spring/deploy/src/main/java/net/microfalx/argus/spring/deploy/ArgusApplicationListener.java)
+  does.
+
+To see the health of a **fleet**, add `argus-spring-sba` to your Spring Boot Admin server, or run
+`argus-spring-deploy`, a ready-made Spring Boot Admin server with Argus included (see
+[Architecture](#architecture)). The monitored services register with it as usual, through
+`spring-boot-admin-starter-client` or discovery.
+
+### Using Argus from code
+
+The services are singletons, available with or without Spring:
+
+```java
+HealthService healthService = HealthService.getInstance();
+Health health = healthService.getHealth(Health.Type.INSTANCE);
+System.out.println(health.getScore() + " " + health.getSeverity());
+System.out.println(health.getReport());
+```
+
+Report a problem the code detected itself as an [issue](#issues-and-alerts). Repeated registrations of the same
+issue are merged:
+
+```java
+Issue.create(Issue.Type.CAPACITY, "Order Queue")
+        .withSeverity(Issue.Severity.HIGH)
+        .withDescription("The order queue is almost full")
+        .withAttribute("queue", "orders")
+        .register();
+```
+
+Add your own checks to the health score with a [`HealthContributor`](#healthcontributor-and-healthservice). Each
+measured value is scored against a pair of thresholds (warning, error):
+
+```java
+@Provider
+public class OrderQueueHealthContributor extends AbstractHealthContributor {
+
+    private static final Thresholds QUEUE_USAGE = Thresholds.create("Queue Usage", 75f, 90f, Unit.PERCENT)
+            .withId("orders.queue.usage").withGroup("Orders");
+
+    @Override
+    public String getName() {
+        return "Orders";
+    }
+
+    @Override
+    public boolean supports(Resource.Type type) {
+        return type == Resource.Type.SERVICE;
+    }
+
+    @Override
+    public void update(Health health) {
+        health.getGroup("Orders").update(asPercentageItem(QUEUE_USAGE, queue.getUsage()));
+    }
+
+    @Override
+    public Collection<Thresholds> getThresholds() {
+        return List.of(QUEUE_USAGE);
+    }
+}
+```
+
+Contributors annotated with `@Provider` (`net.microfalx.lang.annotation.Provider`) are discovered from the
+classpath. Register others with `HealthService.getInstance().register(contributor)`.
 
 ## Core concepts
 
@@ -185,8 +361,8 @@ description of something an application depends on or is made of. Every resource
 
 A service **registers its own resources**: `HealthService` always builds and registers a `SERVICE` resource
 (itself) and a `SERVER` resource (its host), computed from the same contributors that feed the health score,
-and exposes them (via the `registry` library) alongside any `DATABASE`/`CACHE`/`OTHER` resources a service
-chooses to register for its external dependencies. Every resource carries a read-only `Health` snapshot and
+and exposes them (via the `registry` library) alongside any resources a service chooses to register for its
+external dependencies (`DATABASE`, `CACHE`, `BROKER`, `STORAGE`, `SEARCH` or `OTHER`). Every resource carries a read-only `Health` snapshot and
 can nest child **instances** (e.g. a clustered service's individual replicas, or a database's read replicas)
 so a single `Resource` can represent both an individual instance and the aggregate of a whole fleet.
 
@@ -281,7 +457,7 @@ or automatically:
 | `VM_REPORT`        | The JVM's internals: `VM.info` (flags, GC and heap layout, metaspace, code cache, OS, CPU, memory) and native memory usage by area. | Diagnostic commands over JMX. Native memory needs `-XX:NativeMemoryTracking=summary` (or `detail`).       |
 | `PROFILE`          | A sampling CPU (or allocation, lock, wall-clock) profile, rendered as a flame graph.               | [async-profiler](https://github.com/async-profiler/async-profiler) (`asprof`), if it is installed.          |
 
-Each diagnostics is stored under the application's variable directory (`diagnostics/<type>/`), together with
+Each diagnostic is stored under the application's variable directory (`diagnostics/<type>/`), together with
 its metadata: when it started, how long it took, its size, its status and a description of why it was
 collected.
 
@@ -290,7 +466,7 @@ collected.
 Argus collects two kinds of diagnostics without being asked:
 
 * **A startup baseline.** Once the application is ready, Argus takes a heap histogram and a VM report. A later
-  diagnostics then has something to be compared with: "the heap has 3 million more `byte[]` than at startup"
+  diagnostic then has something to be compared with: "the heap has 3 million more `byte[]` than at startup"
   says much more than a histogram on its own.
 * **A flight recording when the process is in the red.** `DiagnosticsService` listens to the health of the
   `SERVICE` resource. When a `ProcessHealthContributor` item falls below `Health.BAD`, it starts a flight
@@ -327,7 +503,7 @@ histogram or a VM report of a running instance without shell access to its host:
 
 Only these three types are exposed. They are text, they take at most a few seconds, and none of them needs
 an external tool. Heap dumps, flight recordings and profiles stay out because they are large, binary or long
-running. A collected diagnostics is also kept by `DiagnosticsService`, so it shows up in the report like any
+running. A collected diagnostic is also kept by `DiagnosticsService`, so it shows up in the report like any
 other. A memory histogram counts live objects only, which **triggers a full GC**: the JVM pauses while it runs.
 
 `argus-spring-sba` builds on this endpoint: each instance gets **Thread Dump**, **Memory Histogram** and
@@ -355,13 +531,20 @@ service.
 | `spi`                  | `argus-spi`               | Extension points for pluggable implementations (currently minimal).      |
 | `core`                 | `argus-core`               | Default implementations of the API services, plus the built-in health contributors (JVM, process, server, service, alerts, issues). |
 | `diagnostics`          | `argus-diagnostics`        | Collects diagnostics (flight recordings, heap histograms and dumps, thread dumps, VM reports, CPU profiles) on demand or automatically when process CPU or memory is critical; see [Self-diagnostics](#self-diagnostics). |
+| `database`             | `argus-database`           | Health contributors for databases: `DataSourceHealthContributor` scores the service's connection pool (usage, pending threads, acquire time, timeouts, leaks, connectivity) and `DatabaseHealthContributor` the database server itself (MySQL only for now: global status, InnoDB, transactions, statement latency, replication), as a `DATABASE` resource. |
+| `cache` / `broker`     | `argus-cache` / `argus-broker` | Reserved for health contributors for caches and message brokers; currently empty. |
 | `logger`               | `argus-logger`             | Captures logging events (Logback-based) and turns them into `LoggerEvent`s/alerts, independent of the logging framework the host application uses. |
 | `report`               | `argus-report`             | Builds the self-contained HTML report (Thymeleaf-based) out of pluggable fragments; also schedules and sends the report by email/notification. |
 | `spring/core`          | `argus-spring-core`        | Spring Boot bootstrapping glue: indexes Spring-managed services, and registers Spring/Hibernate/JPA/Security-aware object-size estimators so JVM memory diagnostics correctly account for framework object overhead. |
 | `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health`, issues, alerts and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `issues`, `alerts` and `diagnostics` endpoints. |
 | `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges and filters on the wallboard/applications views, Issues and Alerts views, and a "Health" section per instance (report, issues, alerts, thread dump, memory histogram, VM report). |
-| `monitor` / `inspector` / `web` | `argus-monitor` / `argus-inspector` / `argus-web` | Reserved for a future first-class web UI; currently empty placeholder modules depending on `core`. |
-| `bom`                  | —                          | Bill of materials for consumers that want to align versions across the Argus modules. |
+| `spring/deploy`        | `argus-spring-deploy`      | A ready-to-run Spring Boot Admin server with `argus-spring-sba` included, packaged as a container image. It monitors itself with Argus, serves its own HTML report, and is configured through environment variables (`SBA_USERNAME`, `SBA_PASSWORD`, `SBA_PUBLIC_URL`, `ARGUS_REPORT_TOKEN`, ...; see its [`application.properties`](spring/deploy/src/main/resources/application.properties)). |
+| `web`                  | `argus-web`                | Reserved for a future first-class web UI; currently an empty placeholder module depending on `core`. |
+| `monitor`              | `argus-monitor`            | Placeholder, currently excluded from the build. |
+| `bom`                  | `argus-bom`                | Bill of materials for consumers that want to align versions across the Argus modules. |
+
+Outside the Maven build, [`grafana/docker`](grafana/docker/README.md) holds a Docker Compose stack (Grafana,
+Prometheus, Loki, Tempo and Alloy) for the metrics, logs and traces of services that run Argus.
 
 A typical dependency direction is `api` ← `core` ← `report`/`logger`, with the `spring/*` modules layering
 Spring Boot auto-configuration on top of `core`/`api` without the rest of the stack needing to know Spring
@@ -376,7 +559,8 @@ rest of the report. The report can be generated on demand, on a daily schedule, 
 of a given severity are detected (`ReportService`/`ReportSettings`), and — when a password is configured —
 encrypted into a zip before being sent.
 
-> The screenshots below are taken from **Heimdall** running in **demo mode**: they exist purely to show how
+> The screenshots below are taken from **Heimdall**, a Spring Boot service that embeds Argus, running in
+> **demo mode**: they exist purely to show how
 > each fragment renders, and every score, metric and log entry shown is randomly generated rather than
 > pulled from a real, running system.
 
@@ -451,10 +635,6 @@ Current sections, in display order:
 
    ![Report – Environment fragment](docs/images/report-section-environment.png "The report's Environment fragment: environment/system information (JVM, OS, application build info)")
 
-> **Health Report** — a dedicated, drill-down view of the health score and its trend (already surfaced as an
-> iframe-embedded tab in the Spring Boot Admin extension, see below) is planned as its own report section.
-> This section will be documented here once it lands.
-
 ## Spring Boot integration
 
 Argus ships three layered Spring modules:
@@ -492,140 +672,97 @@ Argus ships three layered Spring modules:
       Histogram and VM Report tabs; Report embeds the application's own HTML report in an iframe, using the
       `reportPath` detail published by `HealthHealthIndicator`.
 
-The Wallboard is SBA's fleet-wide, at-a-glance view (one hexagon per application). Overlaying the Argus
-health score there means an operator can spot a degraded application without opening it — the badge shows
-the worst instance score, plus the average/max when the application has more than one instance.
-
 ![Spring Boot Admin wallboard with health badges](docs/images/sba-wallboard-health-badges.png "SBA Wallboard view: application hexagons, each overlaid with an Argus Health badge (score pill, plus avg/max when the application has multiple instances)")
 
-The Applications list is where an operator drills from "something is degraded" into "which application and
-which instance." The same badge is repeated at both levels — next to the application group title (aggregated)
-and next to each instance row (individual) — so the worst-scoring instance is identifiable without opening
-every instance's own page.
-
-![Spring Boot Admin applications list with health badges](docs/images/sba-applications-health-badges.png "SBA Applications list, grouped by application: a Health badge next to each application group title (worst score across instances) and, on each instance row, the Warnings/Errors counters followed by the instance's Health badge")
-
-Each instance row also shows two counters before its Health badge: **Warnings** and **Errors**, the number of
-`WARN`/`ERROR` log events captured by the `logger` module. Each counter is a group of four numbers, one per time
-window — **since startup / last 5 minutes / last hour / last 24 hours** — so an operator can tell at a glance
-whether a problem is old (only the startup count is high) or happening right now (the 5m/1h counts are rising).
-Each number is colored by the score of the matching `Logger` health item (green = healthy, yellow = with issues,
-red = faulty), the same items that feed the instance's health score. Hovering the counters shows a tooltip that
-explains the order of the windows.
-
-![Warnings/Errors counters tooltip](docs/images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")
-
-The Health badge itself has a tooltip too: hovering it lists the **worst items** — the few health items with the
-lowest scores, each with its group path, score and the value behind it (e.g. `JVM/GC/Eden: 5.1 (162ms)`). This
-answers "what is the problem, and why is the score low?" without opening anything. On an application group badge
-the tooltip shows the worst items of the worst-scoring instance.
-
-![Health badge tooltip with worst items](docs/images/sba-applications-health-badges-worst-items.png "Hovering an instance Health badge (5.1): a tooltip listing the worst items - JVM/GC/Eden 5.1 (162ms), Logger/Warning/Startup 5.6 (12), Logger/Warning/Last 1h 6.8 (12)")
-
-For the full picture, each instance can open its health report overview by clicking the button with the "heart"
-icon. It shows the whole group/item tree as plain text, with each score colored by severity, so the operator can
-see right away which component(s) brought the score down without leaving the applications list.
-
-![Spring Boot Admin applications list with health overview](docs/images/sba-applications-health-overview.png "Health Report overlay for the heimdall instance (score 5.1): the full report as an indented tree - JVM (Memory, GC, File System, Other), Alerts, Issues, Logger - each item with its colored score and the value behind it")
-
-When the fleet is large, the healthy instances are mostly noise. The toolbar of the Applications list gets an
-**All / Impacted / Faulty** filter on the health score. **Impacted** keeps instances in the warning (yellow)
-range, **Faulty** those in the error (red) range. An application stays visible while at least one of its
-instances matches, and an expanded application only shows the matching instances. Each option shows how many
-instances it matches. The filter works on top of SBA's own text filter, and the browser remembers the choice.
-
-![Spring Boot Admin applications list – score filter](docs/images/sba-applications-score-filter.png "The All / Impacted / Faulty filter in the Applications list toolbar, with Faulty selected: only applications with an instance in the red range are listed")
-
-Instances also show their pending **Issues** and **Alerts**: a count per instance, summed on the application
-group title, colored by the highest severity among them. Hovering a count lists the first entries, and clicking
-it opens the matching tab of that instance.
-
-![Spring Boot Admin applications list – pending issues and alerts](docs/images/sba-applications-pending-badges.png "Issues and Alerts counts on an application group title (summed) and on its instance rows, colored by severity, with the tooltip listing the pending issues of one instance")
-
-The **Issues** and **Alerts** views, in the top navigation bar next to Applications, answer "what is wrong
-across the whole fleet?" in a single table. They list the entries of every online instance, sorted by
-application and instance, with the instance linking to its own tab. Issues show their type, severity, module,
-description and attributes. Alerts show their failure type, severity and message. Both show pending and total
-occurrences, when they were first and last detected, and when they were last acknowledged. **Ack**
-acknowledges one entry and **Acknowledge all** every entry listed. The tables refresh every 10 seconds, and the
-counts on the Applications list catch up on SBA's next status poll. Each instance has the same two tables, for
-that instance only, as the **Issues** and **Alerts** tabs of its Health section.
-
-![Spring Boot Admin – Issues across instances](docs/images/sba-issues-view.png "The top-level Issues view: active issues of every instance, with Service and Instance columns, type, severity, module, issue description, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
-
-![Spring Boot Admin – Alerts across instances](docs/images/sba-alerts-view.png "The top-level Alerts view: pending alerts of every instance, with Service and Instance columns, failure type, severity, message, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
-
-A score tells you *that* an instance is in trouble, and the diagnostics tell you *why*. Each instance row on
-the Applications list has three more buttons next to the health report one: **Thread Dump**, **Memory
-Histogram** and **VM Report**. Each collects one through the instance's `diagnostics` endpoint (see
-[On demand, through Actuator and Spring Boot Admin](#on-demand-through-actuator-and-spring-boot-admin)) and
-shows it in a dialog. The dialog says when it was collected, how long it took and how large it is, and has
-**Copy** and **Download** buttons. All requests go through SBA's own instance proxy, so the browser never
-needs direct access to the monitored application.
-
-![Spring Boot Admin applications list – diagnostics actions](docs/images/sba-applications-diagnostics-actions.png "An instance row's actions in the Applications list: Health report, Thread Dump, Memory Histogram and VM Report buttons next to SBA's own buttons")
-
-![Spring Boot Admin applications list – thread dump dialog](docs/images/sba-applications-thread-dump-dialog.png "The Thread Dump dialog opened from the Applications list: collection time, duration and size, Copy and Download buttons, and the jstack-style thread dump")
-
-Once an operator has narrowed the problem down to one instance, the badges and the overview aren't enough to
-diagnose it — the "Health Report" tab closes that gap by embedding that instance's own Argus HTML report (the
-same report described above, with the full group/item breakdown, logs and environment) directly in SBA, without
-leaving the SBA UI or needing separate access to the monitored application.
-
-The tab opens on the **Summary** fragment: one card per resource (here `Service` and `Server`), each with its
-score, the score of every group with a trend sparkline, and a **Worst Items** table naming the items responsible
-for the score.
-
-![Spring Boot Admin instance Health Report tab – Summary](docs/images/sba-health-report-tab-overview.png "An instance's detail page in SBA with the 'Health Report' tab (Insights group) open: the Summary fragment with the Service (4.6) and Server (5.9) cards, their group scores and trends, and the Worst Items tables")
-
-External dependencies registered as resources get their own card. The example below shows a `Database` resource,
-scored on its queries, transactions, connections, InnoDB and replication groups, with the worst item
-(`Queries / Temporary Disk Tables`, 36.4%) called out.
-
-![Spring Boot Admin instance Health Report tab – Database resource](docs/images/sba-health-report-tab-overview-database.png "The Summary fragment scrolled down to the Database resource card (5.6): Queries, Transactions, Connections, InnoDB and Replication groups with scores and trends, and the Worst Items table showing Queries / Temporary Disk Tables at 36.4%")
-
-The **Health** fragment is the drill-down view: every group can be expanded into its items, each with its score
-and the value it was computed from (e.g. `GC → Eden: 4.6, 181ms`, `CPU → System: 5.9, 8.7%`).
-
-![Spring Boot Admin instance Health Report tab – Health](docs/images/sba-health-report-tab-health.png "The Health fragment in the SBA Health Report tab: Service and Server cards with expandable groups - JVM/GC expanded to Eden 4.6 (181ms) and Tenured 10 (0ms), Server/CPU expanded to Total, User, System, Nice and I/O Wait")
-
-The **Logger** fragment explains the Warnings/Errors counters seen on the applications list: trend charts of
-warnings and errors over time, followed by the table of alerts (level, message, failure type, total count,
-acknowledged state) the log events were aggregated into.
-
-![Spring Boot Admin instance Health Report tab – Logger](docs/images/sba-health-report-tab-logger.png "The Logger fragment in the SBA Health Report tab: Warnings and Errors trend bar charts, followed by the Alerts table (created/modified at, level, message, failure type, acknowledged, total count)")
-
-> These screenshots are only examples, cropped from a much larger report. The tab embeds the complete HTML
-> report described in [HTML report](#html-report), so every fragment is available there: Summary, Health,
-> Services, Meters, Performance, Tasks, Diagnostics, Logger and Environment. You can move between them with the icon bar on
-> the left. The resource cards depend on what the instance registers, so an application with a cache, broker
-> or other dependency gets a card for each one, next to the `Service`, `Server` and `Database` cards shown
-> here. Like the report screenshots above, these were taken from Heimdall in demo mode, so the scores and
-> values are randomly generated.
-
-The same diagnostics are available on each instance's detail page, as the last three tabs of its **Health**
-section. **Thread Dump** and **VM Report** are collected as soon as the tab opens. **Memory Histogram** waits
-for the **Collect** button, because it triggers a full GC. **Collect again** takes a fresh one, and the last
-result of each instance stays in the tab (and in the dialog) until the page is reloaded.
-
-* **Thread Dump**: the `jstack` format, with thread states, full stack traces, the locks each thread holds or
-  waits for, and deadlock detection.
-  ![Spring Boot Admin instance Thread Dump tab](docs/images/sba-applications-thread-dump-dialog.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
-* **Memory Histogram**: the number of instances and bytes per class, largest first, the same output as
-  `jmap -histo`.
-  ![Spring Boot Admin instance Memory Histogram tab](docs/images/sba-instance-memory-histogram-tab.png "The Memory Histogram tab: the class histogram of live objects (instances and bytes per class, largest first)")
-* **VM Report**: `VM.info` (JVM version and flags, GC and heap layout, metaspace, code cache, OS, CPU and
-  memory) followed by native memory usage by area, when native memory tracking is enabled.
-  ![Spring Boot Admin instance VM Report tab](docs/images/sba-instance-vm-report-tab.png "The VM Report tab: VM.info output (JVM version, flags, GC, heap, metaspace, code cache, OS) followed by native memory usage by area")
+A walkthrough of each view, with screenshots, is in [docs/spring-boot-admin.md](docs/spring-boot-admin.md).
 
 Together these mean a Spring Boot application only needs `argus-spring-actuator` (and, for a fleet view,
-`argus-spring-sba` on the Spring Boot Admin server) to get health scores and reports surfaced without any
-custom integration code.
+`argus-spring-sba` on the Spring Boot Admin server) to get health scores, issues, alerts and diagnostics
+surfaced. The only code it adds is the report controller and the "ready" signal described in
+[Getting started](#adding-argus-to-an-application).
 
-## Requirements
+## Configuration
 
-* Java 21
-* Maven (multi-module reactor build, see `pom.xml`)
+Argus is configured in code, not through Spring properties: each service holds an immutable settings object.
+Read the current one, change it with its `with...` methods, and set it back:
+
+```java
+HealthService healthService = HealthService.getInstance();
+healthService.setSettings(healthService.getSettings()
+        .withScrapeInterval(Duration.ofSeconds(30))
+        .withReportToken(System.getenv("ARGUS_REPORT_TOKEN")));
+
+ReportService reportService = ReportService.getInstance();
+reportService.setSettings(reportService.getSettings()
+        .withEnabled(true)
+        .withRecipients("ops@example.com")
+        .withPassword(System.getenv("ARGUS_REPORT_PASSWORD")));
+```
+
+A Spring Boot application usually does this once, at startup, from its own properties, as
+[`ArgusApplicationListener`](spring/deploy/src/main/java/net/microfalx/argus/spring/deploy/ArgusApplicationListener.java)
+does for `argus.report.token`.
+
+### Health ([`HealthSettings`](api/src/main/java/net/microfalx/argus/api/HealthSettings.java))
+
+| Setting          | Default    | Meaning                                                                                     |
+|------------------|------------|---------------------------------------------------------------------------------------------|
+| `scrapeInterval` | 10 seconds | How often metrics are scraped and the health is recalculated.                               |
+| `healthInterval` | 5 minutes  | The window of data points the health (and its trend) is calculated from.                    |
+| `reportToken`    | not set    | A secret that gives access to the HTML report without logging in (see [Security](#security)). |
+
+### Report ([`ReportSettings`](report/src/main/java/net/microfalx/argus/report/ReportSettings.java))
+
+| Setting                      | Default                 | Meaning                                                                  |
+|------------------------------|-------------------------|--------------------------------------------------------------------------|
+| `enabled`                    | `false`                 | Whether reports are sent at all.                                         |
+| `onBoot`                     | `false`                 | Send a report when the application starts.                               |
+| `onNotice`                   | `false`                 | Send a report when a notice is detected.                                 |
+| `dailySchedule`              | `0 0 0 * * ?` (midnight)| CRON schedule of the daily report.                                       |
+| `withIssuesSchedule`         | every 6 hours           | CRON schedule of the report sent while the application has issues.      |
+| `withCriticalIssuesSchedule` | every 15 minutes        | CRON schedule of the report sent while the application has critical issues. |
+| `highIssuesThreshold`        | `10`                    | Number of non-critical issues that triggers the issues report.           |
+| `criticalIssuesThreshold`    | `1`                     | Number of critical issues that triggers the critical report.             |
+| `recipients`                 | all admins              | Comma-separated email addresses that receive the report.                 |
+| `password`                   | a built-in default      | Password of the encrypted zip the report is sent in; empty disables encryption. **Change it** (see [Security](#security)). |
+| `systemName` / `systemVersion` | hostname / not set    | How the application is named in the report.                              |
+| `reportTheme` / `summaryTheme` | `LIGHT` / `DARK`      | Themes of the full report and of the summary (email body).               |
+
+### Logging ([`LoggerSettings`](api/src/main/java/net/microfalx/argus/api/LoggerSettings.java))
+
+| Setting                     | Default       | Meaning                                                                        |
+|-----------------------------|---------------|--------------------------------------------------------------------------------|
+| `directory`                 | auto-detected | Where log files are written. Also the `argus.logger.directory` system property. |
+| `fileCount` / `fileSize`    | 5 / 20 MB     | Number and size of the rolled log files per appender.                          |
+| `debug` / `trace`           | `false`       | Log `DEBUG` / `TRACE` statements across all appenders.                         |
+| `application` / `process`   | not set       | Names sent to external log aggregation systems.                                |
+| `syslog` / `gelf`           | not set       | Forward log events (only alerts, by default) to a Syslog or GELF receiver.     |
+
+Set the `argus.logger.lazy` system property to `true` to have the logger service capture events but not store
+or process them until its settings are set; `argus-spring-deploy` uses it to configure logging before the
+application has started.
+
+## Security
+
+Argus exposes what a service knows about itself, and some of it is sensitive. Before enabling it in
+production:
+
+* **Secure the Actuator endpoints.** Expose `resource`, `issues`, `alerts` and `diagnostics` only to
+  authenticated users, or only to the Spring Boot Admin server. `diagnostics` returns thread dumps (thread
+  names, stack traces) and VM reports (JVM flags and the command line, which can contain secrets). A memory
+  histogram **triggers a full GC**, so an open endpoint is also an easy way to pause the service. `POST` on
+  `issues` and `alerts` acknowledges entries, which changes the health score.
+* **Protect the HTML report.** It includes the environment, logs and the full health breakdown. Your
+  `ReportController` decides who may see it. If `HealthSettings.reportToken` is set, a request that carries it
+  (`?token=...`) is let in without logging in, so use a long random value and treat it as a secret. Add
+  `secure=true` to mask sensitive values. `HealthHealthIndicator` publishes the token in the health details
+  only to requests from the local machine.
+* **Framing.** The report is served with `Content-Security-Policy: frame-ancestors *`, so Spring Boot Admin
+  can embed it. Any site can therefore frame it. Keep it behind authentication.
+* **Change the report password.** Emailed reports are encrypted with `ReportSettings.password`, which has a
+  built-in default that is the same for every installation. Set your own, or the encryption protects nothing.
+* **Spring Boot Admin.** `argus-spring-deploy` disables security when `SBA_PASSWORD` is not set (it logs a
+  warning). Always set it outside a local setup.
 
 ## License
 
