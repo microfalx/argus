@@ -111,6 +111,52 @@ class HealthServiceImplTest {
     }
 
     @Test
+    void recordEventsOnAreaChanges() {
+        Resource.Type type = Resource.Type.OTHER;
+        // the state might be restored from a previous run, start from a known (healthy) state
+        recordEvent(type, 9);
+        recordEvent(type, 9);
+        int initial = healthService.getEvents(type).size();
+
+        recordEvent(type, 5);
+        assertEquals(initial, healthService.getEvents(type).size(), "a single calculation is not confirmed");
+        recordEvent(type, 9);
+        recordEvent(type, 5);
+        assertEquals(initial, healthService.getEvents(type).size(), "flapping is not recorded");
+        recordEvent(type, 5);
+        recordEvent(type, 5);
+        recordEvent(type, 2);
+        recordEvent(type, 2);
+        recordEvent(type, 9);
+        recordEvent(type, 9);
+
+        assertEquals(initial + 3, healthService.getEvents(type).size());
+        Health.Event impacted = findEvent(type, Health.Area.HEALTHY, Health.Area.IMPACTED);
+        Health.Event faulty = findEvent(type, Health.Area.IMPACTED, Health.Area.FAULTY);
+        Health.Event healthy = findEvent(type, Health.Area.FAULTY, Health.Area.HEALTHY);
+        assertEquals(Health.Event.Kind.DEGRADATION, impacted.getKind());
+        assertTrue(impacted.isEpisodeStart());
+        assertEquals(Health.Event.Kind.DEGRADATION, faulty.getKind());
+        assertEquals(impacted.getEpisodeId(), faulty.getEpisodeId());
+        assertEquals(Health.Event.Kind.RECOVERY, healthy.getKind());
+        assertEquals(impacted.getEpisodeId(), healthy.getEpisodeId());
+        assertTrue(healthy.isEpisodeEnd());
+    }
+
+    private Health.Event findEvent(Resource.Type type, Health.Area from, Health.Area to) {
+        // the most recent one, a previous run might have left similar events
+        return healthService.getEvents(type).stream()
+                .filter(event -> event.getFrom() == from && event.getTo() == to)
+                .max(java.util.Comparator.comparing(Health.Event::getCreatedAt)).orElseThrow();
+    }
+
+    private void recordEvent(Resource.Type type, float score) {
+        Health health = new Health(type.name().toLowerCase());
+        health.update("Test Group", "Test Item", score);
+        healthService.recordEvent(type, health);
+    }
+
+    @Test
     void scrapeAndReport() {
         update();
         String report = healthService.getHealth(Resource.Type.SERVICE).getReport();

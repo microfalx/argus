@@ -86,22 +86,25 @@ public interface HealthService extends net.microfalx.service.api.Service, Health
     TrendStatisticalSummary getTrend(net.microfalx.service.api.Service service, net.microfalx.service.api.Service.Metric metric);
 
     /**
-     * Returns the persisted degradations ("bad" health events) of a given resource type.
+     * Returns the persisted health events (degradations and recoveries) of a given resource type.
      *
      * @param type the resource type
      * @return a non-null collection
+     * @see Health.Event
      */
-    Collection<Health.Degradation> getDegradations(Resource.Type type);
+    Collection<Health.Event> getEvents(Resource.Type type);
 
     /**
-     * Returns the persisted degradations ("bad" health events) of a given resource type within a time interval.
+     * Returns the persisted health events (degradations and recoveries) of a given resource type within a
+     * time interval.
      *
      * @param type  the resource type
      * @param start the start of the interval, inclusive
      * @param end   the end of the interval, inclusive
      * @return a non-null collection
+     * @see Health.Event
      */
-    Collection<Health.Degradation> getDegradations(Resource.Type type, LocalDateTime start, LocalDateTime end);
+    Collection<Health.Event> getEvents(Resource.Type type, LocalDateTime start, LocalDateTime end);
 
     /**
      * Returns the resources of all types.

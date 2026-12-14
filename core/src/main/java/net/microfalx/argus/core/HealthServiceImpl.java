@@ -47,9 +47,12 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private static final String REGISTRY_PATH = "/health";
     final static Metrics METRICS = Metrics.of("Support").withGroup("Health");
-    static final String DEGRADATION_STORE = "health_degradation";
-    private static final Duration DEGRADATION_RETENTION = Duration.ofDays(30);
-    private static final Duration DEGRADATION_INTERVAL = ofMinutes(5);
+    static final String EVENT_STORE = "health_event";
+    private static final Duration EVENT_RETENTION = Duration.ofDays(30);
+    /**
+     * How many consecutive health calculations must place a resource in a new area before an event is recorded.
+     */
+    static final int EVENT_CONFIRMATIONS = 2;
 
     private volatile Collection<HealthContributor> contributors = Collections.emptyList();
     private final Collection<HealthContributor> registeredContributors = new CopyOnWriteArraySet<>();
@@ -74,8 +77,8 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     @Getter private final Map<Resource.Type, Health> resourceHealths = new ConcurrentHashMap<>();
 
-    private final Map<Resource.Type, Optional<Store<Health.Degradation, String>>> degradationStores = new ConcurrentHashMap<>();
-    private final Map<Resource.Type, Health.Degradation> lastDegradations = new ConcurrentHashMap<>();
+    private final Map<Resource.Type, Optional<Store<Health.Event, String>>> eventStores = new ConcurrentHashMap<>();
+    private final Map<Resource.Type, EventState> eventStates = new ConcurrentHashMap<>();
 
     @Override
     public HealthSettings getSettings() {
@@ -147,15 +150,15 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     }
 
     @Override
-    public Collection<Health.Degradation> getDegradations(Resource.Type type) {
-        return getDegradations(type, null, null);
+    public Collection<Health.Event> getEvents(Resource.Type type) {
+        return getEvents(type, null, null);
     }
 
     @Override
-    public Collection<Health.Degradation> getDegradations(Resource.Type type, LocalDateTime start, LocalDateTime end) {
+    public Collection<Health.Event> getEvents(Resource.Type type, LocalDateTime start, LocalDateTime end) {
         requireNonNull(type);
-        return getDegradationStore(type)
-                .map(store -> store.list(Query.<Health.Degradation>builder().start(start).end(end).build()))
+        return getEventStore(type)
+                .map(store -> store.list(Query.<Health.Event>builder().start(start).end(end).build()))
                 .orElse(Collections.emptyList());
     }
 
@@ -409,53 +412,84 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
             }
             updateTrend(nextHealth, type);
             this.resourceHealths.put(type, nextHealth);
-            recordDegradation(type, nextHealth);
+            recordEvent(type, nextHealth);
         }
     }
 
     /**
-     * Persists a degradation if the resource is not healthy.
+     * Persists a health event when the resource moved to another {@link Health.Area area}.
      * <p>
-     * Health is updated every few seconds, so to avoid flooding the store a new degradation is recorded only
-     * when the severity changes or {@link #DEGRADATION_INTERVAL} passed since the last recorded degradation.
+     * To avoid recording events for a score which hovers around a threshold, the new area must be confirmed by
+     * {@link #EVENT_CONFIRMATIONS} consecutive health calculations; the event describes the health at the time
+     * of the confirmation. A score which is not available ({@link Health#NA}) is ignored.
      */
-    void recordDegradation(Resource.Type type, Health health) {
-        float score = health.getScore();
-        if (score == Health.NA || score >= Health.WARNING) {
-            lastDegradations.remove(type);
-            return;
+    void recordEvent(Resource.Type type, Health health) {
+        Health.Area area = health.getArea().orElse(null);
+        if (area == null) return;
+        EventState state = getEventState(type);
+        Health.Event event;
+        synchronized (state) {
+            if (area == state.area) {
+                state.confirmations = 0;
+                return;
+            }
+            if (++state.confirmations < EVENT_CONFIRMATIONS) return;
+            event = health.toEvent(state.area, state.episodeId);
+            state.area = area;
+            state.episodeId = event.isEpisodeEnd() ? null : event.getEpisodeId();
+            state.confirmations = 0;
         }
-        Health.Degradation last = lastDegradations.get(type);
-        if (last != null && last.getSeverity() == health.getSeverity()
-                && last.getCreatedAt().plus(DEGRADATION_INTERVAL).isAfter(LocalDateTime.now())) {
-            return;
-        }
-        Health.Degradation degradation = health.toDegradation();
-        lastDegradations.put(type, degradation);
-        getDegradationStore(type).ifPresent(store -> {
+        getEventStore(type).ifPresent(store -> {
             try {
-                store.add(degradation);
+                store.add(event);
             } catch (Throwable e) {
-                LOGGER.debug("Failed to store health degradation '{}' ({}) to internal storage", degradation, type);
+                LOGGER.debug("Failed to store health event '{}' ({}) to internal storage", event, type);
             }
         });
     }
 
     /**
-     * Returns the store holding the degradations of a resource type, registered on first use.
+     * Returns the last recorded area (and open episode) of a resource type.
+     * <p>
+     * The state is restored from the last persisted event, so a restart does not start a new episode (or lose
+     * the recovery) of a resource which was unhealthy before the restart. Without events, the resource is
+     * assumed to be healthy.
+     *
+     * @param type the resource type
+     * @return a non-null instance
+     */
+    private EventState getEventState(Resource.Type type) {
+        return eventStates.computeIfAbsent(type, t -> {
+            EventState state = new EventState();
+            try {
+                getEvents(t, LocalDateTime.now().minus(EVENT_RETENTION), null).stream()
+                        .max(Comparator.comparing(Health.Event::getCreatedAt))
+                        .ifPresent(last -> {
+                            state.area = last.getTo();
+                            state.episodeId = last.isEpisodeEnd() ? null : last.getEpisodeId();
+                        });
+            } catch (Throwable e) {
+                LOGGER.atWarn().setCause(e).log("Failed to restore the last health event for {}", t);
+            }
+            return state;
+        });
+    }
+
+    /**
+     * Returns the store holding the events of a resource type, registered on first use.
      *
      * @param type the resource type
      * @return the store, empty if the store could not be registered
      */
-    private Optional<Store<Health.Degradation, String>> getDegradationStore(Resource.Type type) {
-        return degradationStores.computeIfAbsent(type, t -> {
-            String id = DEGRADATION_STORE + "_" + t.name().toLowerCase();
+    private Optional<Store<Health.Event, String>> getEventStore(Resource.Type type) {
+        return eventStores.computeIfAbsent(type, t -> {
+            String id = EVENT_STORE + "_" + t.name().toLowerCase();
             try {
                 return Optional.of(StoreService.getInstance().register(Store.Options.create(id,
-                                "Health Degradation (" + t.name().toLowerCase() + ")")
-                        .withRetention(DEGRADATION_RETENTION)));
+                                "Health Event (" + t.name().toLowerCase() + ")")
+                        .withRetention(EVENT_RETENTION)));
             } catch (Throwable e) {
-                LOGGER.atError().setCause(e).log("Failed to register health degradation store for {}", t);
+                LOGGER.atError().setCause(e).log("Failed to register health event store for {}", t);
                 return Optional.empty();
             }
         });
@@ -681,5 +715,15 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         public void run() {
             updateIssuesFromHealth();
         }
+    }
+
+    /**
+     * Tracks the last recorded area of a resource type and the area changes waiting for confirmation.
+     */
+    private static final class EventState {
+
+        private Health.Area area = Health.Area.HEALTHY;
+        private String episodeId;
+        private int confirmations;
     }
 }

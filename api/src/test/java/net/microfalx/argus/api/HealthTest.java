@@ -11,7 +11,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 class HealthTest {
 
@@ -306,17 +306,59 @@ class HealthTest {
     }
 
     @Test
-    void serializationDegradation() {
+    void serializationEvent() {
         Health health = new Health("server");
         health.update("CPU", "Usage", 2);
         health.update("Memory", "Heap", 5);
         health.update(Health.Item.create(Thresholds.create("Disk Usage", 70, 90), 95).withGroup("Disk"));
-        Health.Degradation degradation = health.toDegradation();
-        Health.Degradation copy = Serde.deserialize(Serde.serialize(degradation));
-        assertEquals(degradation.getId(), copy.getId());
-        assertEquals(degradation.getGroups(), copy.getGroups());
-        assertEquals(degradation.getItems().size(), copy.getItems().size());
-        assertEquals(degradation.getItems().get(0).getScore(), copy.getItems().get(0).getScore());
+        Health.Event event = health.toEvent(Health.Area.HEALTHY, null);
+        Health.Event copy = Serde.deserialize(Serde.serialize(event));
+        assertEquals(event.getId(), copy.getId());
+        assertEquals(event.getEpisodeId(), copy.getEpisodeId());
+        assertEquals(event.getKind(), copy.getKind());
+        assertEquals(event.getFrom(), copy.getFrom());
+        assertEquals(event.getTo(), copy.getTo());
+        assertEquals(event.getGroups(), copy.getGroups());
+        assertEquals(event.getItems().size(), copy.getItems().size());
+        assertEquals(event.getItems().get(0).getScore(), copy.getItems().get(0).getScore());
+    }
+
+    @Test
+    void area() {
+        assertEquals(java.util.Optional.empty(), Health.Area.of(Health.NA));
+        assertEquals(Health.Area.HEALTHY, Health.Area.of(Health.WARNING).orElseThrow());
+        assertEquals(Health.Area.IMPACTED, Health.Area.of(5).orElseThrow());
+        assertEquals(Health.Area.IMPACTED, Health.Area.of(Health.ERROR).orElseThrow());
+        assertEquals(Health.Area.FAULTY, Health.Area.of(3.9f).orElseThrow());
+    }
+
+    @Test
+    void eventEpisode() {
+        Health impacted = new Health("server");
+        impacted.update("Memory", "Heap", 5);
+        Health.Event start = impacted.toEvent(Health.Area.HEALTHY, null);
+        assertEquals(Health.Event.Kind.DEGRADATION, start.getKind());
+        assertEquals(Health.Area.IMPACTED, start.getTo());
+        assertEquals(start.getId(), start.getEpisodeId());
+        assertTrue(start.isEpisodeStart());
+        assertFalse(start.isEpisodeEnd());
+
+        Health faulty = new Health("server");
+        faulty.update("CPU", "Usage", 2);
+        Health.Event escalation = faulty.toEvent(Health.Area.IMPACTED, start.getEpisodeId());
+        assertEquals(Health.Event.Kind.DEGRADATION, escalation.getKind());
+        assertEquals(start.getEpisodeId(), escalation.getEpisodeId());
+        assertFalse(escalation.isEpisodeStart());
+
+        Health healthy = new Health("server");
+        healthy.update("CPU", "Usage", 9);
+        Health.Event recovery = healthy.toEvent(Health.Area.FAULTY, start.getEpisodeId());
+        assertEquals(Health.Event.Kind.RECOVERY, recovery.getKind());
+        assertEquals(start.getEpisodeId(), recovery.getEpisodeId());
+        assertTrue(recovery.isEpisodeEnd());
+        assertTrue(recovery.getItems().isEmpty());
+
+        assertThrows(IllegalArgumentException.class, () -> healthy.toEvent(Health.Area.HEALTHY, null));
     }
 
 }

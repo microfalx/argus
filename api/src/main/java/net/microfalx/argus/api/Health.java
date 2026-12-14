@@ -37,7 +37,7 @@ import static net.microfalx.lang.StringUtils.toIdentifier;
  * <li>metrics between warning and error map to a value between {@link #ERROR} and {@link #WARNING}</li>
  * </ul>
  * <p>
- * The score falls in one of three areas:
+ * The score falls in one of three {@link Area areas}:
  * <ul>
  * <li><b>healthy</b> - at or above {@link #WARNING}: the resource works as expected, no action is needed</li>
  * <li><b>impacted</b> - between {@link #ERROR} and {@link #WARNING}: the resource still works, but it is not in
@@ -111,12 +111,25 @@ public final class Health extends IdentityAware<String> implements Timestampable
     }
 
     /**
-     * Creates an immutable digest of this health, with the score per group and the lowest scored items.
+     * Creates an event for this health, which moved from a given area to its {@link #getArea() current area}.
      *
+     * @param from      the area before the crossing
+     * @param episodeId the episode to which the event belongs, {@code null} to start a new episode
      * @return a non-null instance
+     * @see Event#create(Health, Area, String)
      */
-    public Degradation toDegradation() {
-        return Degradation.create(this);
+    public Event toEvent(Area from, String episodeId) {
+        return Event.create(this, from, episodeId);
+    }
+
+    /**
+     * Returns the area in which the score falls.
+     *
+     * @return the area, empty if the health is not scored ({@link #NA})
+     */
+    @JsonIgnore
+    public Optional<Area> getArea() {
+        return Area.of(getScore());
     }
 
     /**
@@ -550,6 +563,42 @@ public final class Health extends IdentityAware<String> implements Timestampable
                 case HIGH -> Glyph.ORANGE_CIRCLE;
                 case CRITICAL -> Glyph.RED_CIRCLE;
             };
+        }
+    }
+
+    /**
+     * The area in which a score falls, delimited by the {@link #WARNING} and {@link #ERROR} thresholds.
+     * <p>
+     * The areas are ordered from best to worst.
+     */
+    public enum Area {
+
+        /**
+         * At or above {@link #WARNING}: the resource works as expected.
+         */
+        HEALTHY,
+
+        /**
+         * Between {@link #ERROR} and {@link #WARNING}: the resource works, but it is not in an optimal state.
+         */
+        IMPACTED,
+
+        /**
+         * Below {@link #ERROR}: the resource has major problems.
+         */
+        FAULTY;
+
+        /**
+         * Returns the area in which a score falls.
+         *
+         * @param score the score
+         * @return the area, empty if the score is {@link #NA}
+         */
+        public static Optional<Area> of(float score) {
+            if (score == NA) return Optional.empty();
+            if (score >= WARNING) return Optional.of(HEALTHY);
+            if (score >= ERROR) return Optional.of(IMPACTED);
+            return Optional.of(FAULTY);
         }
     }
 
@@ -1189,23 +1238,33 @@ public final class Health extends IdentityAware<String> implements Timestampable
     }
 
     /**
-     * An immutable, point-in-time digest of a {@link Health}, holding the score of each (top level) group and
-     * the N lowest scored items.
+     * An immutable record of a {@link Health} crossing a threshold, from one {@link Area area} to another.
      * <p>
-     * A degradation is independent of the owner of the health; the {@link HealthService} persists them in a store
-     * dedicated to each {@link Resource.Type resource type}, where they represent the "bad" events of that type.
+     * A {@link Kind#DEGRADATION degradation} is recorded when the health gets worse ({@code healthy -> impacted},
+     * {@code impacted -> faulty} or {@code healthy -> faulty}) and a {@link Kind#RECOVERY recovery} when it gets
+     * better. The events of one unhealthy period form an <b>episode</b>: it starts with a degradation from
+     * {@link Area#HEALTHY} and ends with a recovery to {@link Area#HEALTHY}; every event of an episode carries the
+     * same {@link #getEpisodeId() episode identifier}, which is the identifier of the event which started it.
+     * <p>
+     * Each event holds a digest of the health at the time of the crossing: the score of each (top level) group and
+     * the N lowest scored items. An event is independent of the owner of the health; the {@link HealthService}
+     * persists them in a store dedicated to each {@link Resource.Type resource type}.
      * <p>
      * The timestamp is a {@link LocalDateTime} (unlike {@link Health}) to be compatible with time-based store queries.
      */
     @Getter
     @ToString
-    public static final class Degradation implements Identifiable<String>, Timestampable<LocalDateTime>, Serializable {
+    public static final class Event implements Identifiable<String>, Timestampable<LocalDateTime>, Serializable {
 
-        @Serial private static final long serialVersionUID = -2304789123478213409L;
+        @Serial private static final long serialVersionUID = -2304789123478213410L;
 
         private final String id;
-        private final Type type;
+        private final String episodeId;
+        private final Kind kind;
+        private final Type scope;
         private final float score;
+        private final Area from;
+        private final Area to;
         private final LocalDateTime createdAt;
 
         /**
@@ -1219,43 +1278,61 @@ public final class Health extends IdentityAware<String> implements Timestampable
         private final List<Item> items;
 
         /**
-         * Creates a degradation from a health, with a default number of items.
+         * Creates an event for a health which moved from a given area to its {@link Health#getArea() current area},
+         * with a default number of items.
          *
-         * @param health the health
+         * @param health    the health
+         * @param from      the area before the crossing
+         * @param episodeId the episode to which the event belongs, {@code null} to start a new episode
          * @return a non-null instance
+         * @throws IllegalArgumentException if the health is not scored or did not change its area
          */
-        public static Degradation create(Health health) {
-            return create(health, DEFAULT_WORSE_ITEMS);
+        public static Event create(Health health, Area from, String episodeId) {
+            return create(health, from, episodeId, DEFAULT_WORSE_ITEMS);
         }
 
         /**
-         * Creates a degradation from a health.
+         * Creates an event for a health which moved from a given area to its {@link Health#getArea() current area}.
          *
-         * @param health   the health
-         * @param maxItems the maximum number of (lowest scored) items to retain
+         * @param health    the health
+         * @param from      the area before the crossing
+         * @param episodeId the episode to which the event belongs, {@code null} to start a new episode
+         * @param maxItems  the maximum number of (lowest scored) items to retain
          * @return a non-null instance
+         * @throws IllegalArgumentException if the health is not scored or did not change its area
          */
-        public static Degradation create(Health health, int maxItems) {
+        public static Event create(Health health, Area from, String episodeId, int maxItems) {
             requireNonNull(health);
-            return new Degradation(health, maxItems);
+            requireNonNull(from);
+            return new Event(health, from, episodeId, maxItems);
         }
 
         /**
-         * Creates an empty degradation, used for serialization.
+         * Creates an empty event, used for serialization.
          */
-        private Degradation() {
+        private Event() {
             this.id = null;
-            this.type = null;
+            this.episodeId = null;
+            this.kind = null;
+            this.scope = null;
             this.score = 0;
+            this.from = null;
+            this.to = null;
             this.createdAt = null;
             this.groups = null;
             this.items = null;
         }
 
-        private Degradation(Health health, int maxItems) {
+        private Event(Health health, Area from, String episodeId, int maxItems) {
+            Area to = health.getArea().orElseThrow(() -> new IllegalArgumentException("Health is not scored"));
+            if (from == to) throw new IllegalArgumentException("Health did not change its area (" + to + ")");
             this.id = IdGenerator.get().nextAsString();
-            this.type = health.getType();
+            this.episodeId = episodeId != null ? episodeId : id;
+            this.kind = to.ordinal() > from.ordinal() ? Kind.DEGRADATION : Kind.RECOVERY;
+            this.scope = health.getType();
             this.score = health.getScore();
+            this.from = from;
+            this.to = to;
             this.createdAt = health.getModifiedAt().toLocalDateTime();
             Map<String, Float> groupScores = new LinkedHashMap<>();
             health.groups.values().stream()
@@ -1265,6 +1342,24 @@ public final class Health extends IdentityAware<String> implements Timestampable
             this.groups = groupScores;
             this.items = health.getWorstItems(maxItems).stream().map(Item::forSnapshot)
                     .collect(Collectors.toCollection(ArrayList::new));
+        }
+
+        /**
+         * Returns whether this event started an episode (the health left {@link Area#HEALTHY}).
+         *
+         * @return {@code true} if the event started an episode, {@code false} otherwise
+         */
+        public boolean isEpisodeStart() {
+            return id != null && id.equals(episodeId);
+        }
+
+        /**
+         * Returns whether this event ended an episode (the health returned to {@link Area#HEALTHY}).
+         *
+         * @return {@code true} if the event ended an episode, {@code false} otherwise
+         */
+        public boolean isEpisodeEnd() {
+            return to == Area.HEALTHY;
         }
 
         /**
@@ -1292,6 +1387,22 @@ public final class Health extends IdentityAware<String> implements Timestampable
          */
         public Severity getSeverity() {
             return toSeverity(score);
+        }
+
+        /**
+         * The direction of a health event.
+         */
+        public enum Kind {
+
+            /**
+             * The health got worse: it crossed the warning or the error threshold downwards.
+             */
+            DEGRADATION,
+
+            /**
+             * The health got better: it crossed the error or the warning threshold upwards.
+             */
+            RECOVERY
         }
     }
 

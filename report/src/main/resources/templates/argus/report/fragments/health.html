@@ -81,12 +81,13 @@
     </div>
 </div>
 
-<!--/* Degradations in the report interval: resource, then its degraded groups, then the degraded items of each group. */-->
+<!--/* Degradation episodes in the report interval: resource, then its degraded groups, then the degraded items of each group. */-->
 <table th:fragment="degradations_table(degradations)" class="table table-hover">
     <thead class="table-light">
     <tr>
-        <th scope="col" rowspan="2" class="align-bottom" style="width:60%">Resource / Group / Item</th>
+        <th scope="col" rowspan="2" class="align-bottom" style="width:50%">Resource / Group / Item</th>
         <th scope="col" rowspan="2" class="align-bottom text-end" style="width:10%">Degradations</th>
+        <th scope="col" rowspan="2" class="align-bottom text-end" style="width:10%">Duration</th>
         <th scope="colgroup" colspan="2" class="text-center">Detected</th>
     </tr>
     <tr>
@@ -97,8 +98,12 @@
     <tbody>
     <th:block th:each="resource : ${degradations}">
         <tr>
-            <td class="fw-bold" th:text="${resource.name()}"></td>
+            <td class="fw-bold">
+                <span th:text="${resource.name()}"></span>
+                <span th:if="${resource.ongoing()}" class="badge text-bg-danger ms-1" title="The resource did not recover yet">Ongoing</span>
+            </td>
             <td class="text-end fw-bold" th:text="${helper.formatNumber(resource.count())}"></td>
+            <td class="text-end text-nowrap fw-bold" th:text="${helper.formatDuration(resource.duration())}"></td>
             <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.first(), '-')}" th:title="${resource.first() != null ? helper.formatDateTime(resource.first()) : null}"></td>
             <td class="text-nowrap fw-bold" th:text="${helper.formatElapsed(resource.last(), '-')}" th:title="${resource.last() != null ? helper.formatDateTime(resource.last()) : null}"></td>
         </tr>
@@ -106,12 +111,14 @@
             <tr>
                 <td style="padding-left:24px" th:text="${group.name()}"></td>
                 <td class="text-end" th:text="${helper.formatNumber(group.count())}"></td>
+                <td class="text-end text-nowrap" th:text="${helper.formatDuration(group.duration())}"></td>
                 <td class="text-nowrap" th:text="${helper.formatElapsed(group.first(), '-')}" th:title="${group.first() != null ? helper.formatDateTime(group.first()) : null}"></td>
                 <td class="text-nowrap" th:text="${helper.formatElapsed(group.last(), '-')}" th:title="${group.last() != null ? helper.formatDateTime(group.last()) : null}"></td>
             </tr>
             <tr th:each="item : ${group.items()}">
                 <td class="text-secondary" style="padding-left:48px" th:text="${item.name()}"></td>
                 <td class="text-end text-secondary" th:text="${helper.formatNumber(item.count())}"></td>
+                <td class="text-end text-nowrap text-secondary" th:text="${helper.formatDuration(item.duration())}"></td>
                 <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.first(), '-')}" th:title="${item.first() != null ? helper.formatDateTime(item.first()) : null}"></td>
                 <td class="text-nowrap text-secondary" th:text="${helper.formatElapsed(item.last(), '-')}" th:title="${item.last() != null ? helper.formatDateTime(item.last()) : null}"></td>
             </tr>
