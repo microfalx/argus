@@ -534,14 +534,12 @@ range, **Faulty** those in the error (red) range. An application stays visible w
 instances matches, and an expanded application only shows the matching instances. Each option shows how many
 instances it matches. The filter works on top of SBA's own text filter, and the browser remembers the choice.
 
-<!-- TODO: add screenshot docs/images/sba-applications-score-filter.png - capture the Applications list toolbar with the All / Impacted / Faulty filter (counts visible), "Impacted" or "Faulty" selected, and the list below reduced to the matching applications/instances -->
 ![Spring Boot Admin applications list – score filter](docs/images/sba-applications-score-filter.png "The All / Impacted / Faulty filter in the Applications list toolbar, with Faulty selected: only applications with an instance in the red range are listed")
 
 Instances also show their pending **Issues** and **Alerts**: a count per instance, summed on the application
 group title, colored by the highest severity among them. Hovering a count lists the first entries, and clicking
 it opens the matching tab of that instance.
 
-<!-- TODO: add screenshot docs/images/sba-applications-pending-badges.png - capture an application group (expanded) with Issues/Alerts counts on the group title and on the instance rows, ideally with the tooltip of one count open -->
 ![Spring Boot Admin applications list – pending issues and alerts](docs/images/sba-applications-pending-badges.png "Issues and Alerts counts on an application group title (summed) and on its instance rows, colored by severity, with the tooltip listing the pending issues of one instance")
 
 The **Issues** and **Alerts** views, in the top navigation bar next to Applications, answer "what is wrong
@@ -553,10 +551,8 @@ acknowledges one entry and **Acknowledge all** every entry listed. The tables re
 counts on the Applications list catch up on SBA's next status poll. Each instance has the same two tables, for
 that instance only, as the **Issues** and **Alerts** tabs of its Health section.
 
-<!-- TODO: add screenshot docs/images/sba-issues-view.png - capture the top-level Issues view (navbar "Issues") with entries from at least two applications/instances: Service and Instance columns, severity badges, occurrences, detected and acknowledged columns, and the "Acknowledge all" button -->
 ![Spring Boot Admin – Issues across instances](docs/images/sba-issues-view.png "The top-level Issues view: active issues of every instance, with Service and Instance columns, type, severity, module, issue description, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
 
-<!-- TODO: add screenshot docs/images/sba-alerts-view.png - capture the top-level Alerts view (navbar "Alerts") with alerts from at least two instances, showing failure type, severity, message and the occurrence/detected/acknowledged columns -->
 ![Spring Boot Admin – Alerts across instances](docs/images/sba-alerts-view.png "The top-level Alerts view: pending alerts of every instance, with Service and Instance columns, failure type, severity, message, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
 
 A score tells you *that* an instance is in trouble, and the diagnostics tell you *why*. Each instance row on
@@ -567,10 +563,8 @@ shows it in a dialog. The dialog says when it was collected, how long it took an
 **Copy** and **Download** buttons. All requests go through SBA's own instance proxy, so the browser never
 needs direct access to the monitored application.
 
-<!-- TODO: add screenshot docs/images/sba-applications-diagnostics-actions.png - capture (zoomed) an instance row's action buttons: heart-pulse (health report), staggered bars (thread dump), column chart (memory histogram) and microchip (VM report), ideally hovering one to show its tooltip -->
 ![Spring Boot Admin applications list – diagnostics actions](docs/images/sba-applications-diagnostics-actions.png "An instance row's actions in the Applications list: Health report, Thread Dump, Memory Histogram and VM Report buttons next to SBA's own buttons")
 
-<!-- TODO: add screenshot docs/images/sba-applications-thread-dump-dialog.png - click the thread dump button of an instance and capture the dialog: title with the application name, the instance URL, the "Collected at ... · in ... · size" line with Copy/Download, and the beginning of the dump -->
 ![Spring Boot Admin applications list – thread dump dialog](docs/images/sba-applications-thread-dump-dialog.png "The Thread Dump dialog opened from the Applications list: collection time, duration and size, Copy and Download buttons, and the jstack-style thread dump")
 
 Once an operator has narrowed the problem down to one instance, the badges and the overview aren't enough to
@@ -616,19 +610,13 @@ result of each instance stays in the tab (and in the dialog) until the page is r
 
 * **Thread Dump**: the `jstack` format, with thread states, full stack traces, the locks each thread holds or
   waits for, and deadlock detection.
+  ![Spring Boot Admin instance Thread Dump tab](docs/images/sba-applications-thread-dump-dialog.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
 * **Memory Histogram**: the number of instances and bytes per class, largest first, the same output as
   `jmap -histo`.
+  ![Spring Boot Admin instance Memory Histogram tab](docs/images/sba-instance-memory-histogram-tab.png "The Memory Histogram tab: the class histogram of live objects (instances and bytes per class, largest first)")
 * **VM Report**: `VM.info` (JVM version and flags, GC and heap layout, metaspace, code cache, OS, CPU and
   memory) followed by native memory usage by area, when native memory tracking is enabled.
-
-<!-- TODO: add screenshot docs/images/sba-instance-thread-dump-tab.png - open an instance's details, Health section > "Thread Dump" tab; capture the sidebar (Report, Alerts, Issues, Thread Dump, Memory Histogram, VM Report) and the collected dump with its Collect again / Copy / Download buttons -->
-![Spring Boot Admin instance Thread Dump tab](docs/images/sba-instance-thread-dump-tab.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
-
-<!-- TODO: add screenshot docs/images/sba-instance-memory-histogram-tab.png - Health section > "Memory Histogram" tab after pressing Collect; capture the histogram header (num, #instances, #bytes, class name) and the top classes -->
-![Spring Boot Admin instance Memory Histogram tab](docs/images/sba-instance-memory-histogram-tab.png "The Memory Histogram tab: the class histogram of live objects (instances and bytes per class, largest first)")
-
-<!-- TODO: add screenshot docs/images/sba-instance-vm-report-tab.png - Health section > "VM Report" tab; capture the beginning of the VM Info section (JVM version, flags) and, if possible, scroll to the Native Memory section on an instance started with -XX:NativeMemoryTracking=summary -->
-![Spring Boot Admin instance VM Report tab](docs/images/sba-instance-vm-report-tab.png "The VM Report tab: VM.info output (JVM version, flags, GC, heap, metaspace, code cache, OS) followed by native memory usage by area")
+  ![Spring Boot Admin instance VM Report tab](docs/images/sba-instance-vm-report-tab.png "The VM Report tab: VM.info output (JVM version, flags, GC, heap, metaspace, code cache, OS) followed by native memory usage by area")
 
 Together these mean a Spring Boot application only needs `argus-spring-actuator` (and, for a fleet view,
 `argus-spring-sba` on the Spring Boot Admin server) to get health scores and reports surfaced without any
