@@ -266,7 +266,7 @@ public abstract class Diagnostics extends NamedIdentityAware<String> {
      *
      * @return a non-null instance
      */
-    protected abstract Type getType();
+    public abstract Type getType();
 
     /**
      * Collects the diagnostics data.

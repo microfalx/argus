@@ -2,7 +2,9 @@
  * Spring Boot Admin UI extension: overlays a Health pill onto the Wallboard hexagons and
  * onto the Applications list (service-level aggregate in the group title, per-instance value
  * next to each instance row), plus a "Health" action on each instance row that opens a dialog
- * with the instance health report (full report and worst items). The Applications list also shows
+ * with the instance health report (full report and worst items), and "Thread Dump" / "Memory Histogram" /
+ * "VM Report" actions (when the instance exposes the "diagnostics" endpoint, see argus-diagnostics.js) which collect
+ * one and show it in the same kind of dialog. The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
  * "Issues"/"Alerts" instance tabs registered by argus-issues.js, and its toolbar gets an
  * "All | Faulty | Impacted" filter on the health score range. Loaded automatically by SBA
@@ -574,14 +576,11 @@
     return null;
   }
 
-  // Shows the full health report (reportHtml) of an instance followed by its worst items
-  // (reportSummaryHtml). Plain DOM instead of sba-modal: SBA's components can't be mounted
-  // from a non-Vue extension, so the look of sba-modal is reproduced in the CSS file.
-  function openReportDialog(instanceId) {
+  // Opens a dialog with a title and an (empty) body, returned to the caller to be filled. Plain DOM instead of
+  // sba-modal: SBA's components can't be mounted from a non-Vue extension, so the look of sba-modal is
+  // reproduced in the CSS file. "wide" fits wide text (thread dumps, histograms).
+  function openDialog(titleText, wide) {
     closeReportDialog();
-
-    var found = findInstance(instanceId);
-    var instance = found && found.instance;
 
     var overlay = document.createElement('div');
     overlay.className = 'argus-health-modal';
@@ -590,7 +589,7 @@
     });
 
     var panel = document.createElement('div');
-    panel.className = 'argus-health-modal__panel';
+    panel.className = 'argus-health-modal__panel' + (wide ? ' argus-health-modal__panel--wide' : '');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     overlay.appendChild(panel);
@@ -598,7 +597,7 @@
     var header = document.createElement('div');
     header.className = 'argus-health-modal__header';
     var title = document.createElement('h3');
-    title.textContent = 'Health Report' + (found ? ' - ' + found.application.name : '');
+    title.textContent = titleText;
     header.appendChild(title);
     var close = document.createElement('button');
     close.type = 'button';
@@ -610,78 +609,131 @@
 
     var body = document.createElement('div');
     body.className = 'argus-health-modal__body';
-    if (!instance || extractReportHtml(instance) === null) {
-      body.textContent = 'No health report available for this instance.';
-    } else {
-      var section = document.createElement('section');
-      section.className = 'argus-health-modal__instance';
-
-      var heading = document.createElement('h4');
-      var label = document.createElement('span');
-      label.textContent = (instance.registration && instance.registration.serviceUrl) || instance.id;
-      heading.appendChild(label);
-      var score = extractScore(instance);
-      if (score !== null) {
-        var pill = document.createElement('span');
-        pill.className = 'argus-health-pill ' + severityClass(score);
-        pill.textContent = format(score);
-        heading.appendChild(pill);
-      }
-      section.appendChild(heading);
-
-      // Both rendered as HTML by Health on the monitored application: the full report
-      // (getReport) and the summary of its worst items (getWorstItemsReport).
-      appendReport(section, 'Full Report', extractReportHtml(instance));
-      appendReport(section, 'Worst Items', extractSummaryHtml(instance));
-
-      body.appendChild(section);
-    }
     panel.appendChild(body);
 
     document.body.appendChild(overlay);
     document.addEventListener('keydown', onDialogKeyDown, true);
     close.focus();
+    return body;
   }
 
-  // Font Awesome "heart-pulse" (solid), to match the icon-only buttons next to it.
-  var HEALTH_ICON_VIEW_BOX = '0 0 512 512';
-  var HEALTH_ICON_PATH =
-    'M228.3 469.1L47.6 300.4c-4.2-3.9-8.2-8.1-11.9-12.4l87 0c22.6 0 43-13.6 51.7-34.5l10-23.9 49.4 109.5c3.8 8.5 ' +
-    '12.1 14 21.4 14.1s17.8-5 22-13.3L320 253.7l1.7 3.4c9.5 19 28.9 31 50.1 31l104.5 0c-3.7 4.3-7.7 8.5-11.9 ' +
-    '12.4L283.7 469.1c-7.5 7-17.4 10.9-27.7 10.9s-20.2-3.9-27.7-10.9zM503.7 240l-132 0c-3 0-5.8-1.7-7.2-4.4l-23.2' +
-    '-46.3c-4.1-8.1-12.4-13.3-21.5-13.3s-17.4 5.1-21.5 13.3l-41.4 82.8L205.9 158.2c-3.9-8.7-12.7-14.3-22.2-14.1s-18.1 ' +
-    '5.9-21.8 14.8l-31.8 76.3c-1.2 3-4.2 4.9-7.4 4.9L16 240c-2.6 0-5 .4-7.3 1.1C3 225.2 0 208.2 0 190.9l0-5.8c0-69.9 ' +
-    '50.5-129.5 119.4-141C165 36.5 211.4 51.4 244 84l12 12 12-12c32.6-32.6 79-47.5 124.6-39.9C461.5 55.6 512 115.2 ' +
-    '512 185.1l0 5.8c0 16.9-2.8 33.5-8.3 49.1z';
+  // Shows the full health report (reportHtml) of an instance followed by its worst items
+  // (reportSummaryHtml).
+  function openReportDialog(instanceId) {
+    var found = findInstance(instanceId);
+    var instance = found && found.instance;
+    var body = openDialog('Health Report' + (found ? ' - ' + found.application.name : ''), false);
 
-  // Turns a deep clone of an existing button's Font Awesome <svg> into the health icon, so
-  // it keeps the same size/alignment classes; falls back to a standalone <svg>.
-  function healthIcon(templateSvg) {
+    if (!instance || extractReportHtml(instance) === null) {
+      body.textContent = 'No health report available for this instance.';
+      return;
+    }
+    var section = document.createElement('section');
+    section.className = 'argus-health-modal__instance';
+
+    var heading = document.createElement('h4');
+    var label = document.createElement('span');
+    label.textContent = (instance.registration && instance.registration.serviceUrl) || instance.id;
+    heading.appendChild(label);
+    var score = extractScore(instance);
+    if (score !== null) {
+      var pill = document.createElement('span');
+      pill.className = 'argus-health-pill ' + severityClass(score);
+      pill.textContent = format(score);
+      heading.appendChild(pill);
+    }
+    section.appendChild(heading);
+
+    // Both rendered as HTML by Health on the monitored application: the full report
+    // (getReport) and the summary of its worst items (getWorstItemsReport).
+    appendReport(section, 'Full Report', extractReportHtml(instance));
+    appendReport(section, 'Worst Items', extractSummaryHtml(instance));
+
+    body.appendChild(section);
+  }
+
+  // Collects a diagnostics (thread dump, memory histogram) of an instance through the "diagnostics" actuator
+  // endpoint and shows it in a dialog; see argus-diagnostics.js, which owns the collection and the rendering.
+  function openDiagnosticsDialog(instanceId, type) {
+    var diagnostics = globalThis.ArgusDiagnostics;
+    var found = findInstance(instanceId);
+    var body = openDialog(type.label + (found ? ' - ' + found.application.name : ''), true);
+    if (!found || !diagnostics) {
+      body.textContent = 'Diagnostics are not available for this instance.';
+      return;
+    }
+
+    var section = document.createElement('section');
+    section.className = 'argus-health-modal__instance';
+    var heading = document.createElement('h4');
+    heading.textContent = instanceName(found.instance);
+    section.appendChild(heading);
+    var status = document.createElement('div');
+    status.className = 'argus-health-modal__status';
+    status.textContent = 'Collecting…';
+    section.appendChild(status);
+    body.appendChild(section);
+
+    diagnostics
+      .collect(found.instance, type.key)
+      .then(function (result) {
+        status.replaceWith(diagnostics.renderResult(result, type.key, found.application.name));
+      })
+      .catch(function (message) {
+        status.className = 'message is-danger';
+        status.innerHTML = '';
+        var messageBody = document.createElement('div');
+        messageBody.className = 'message-body';
+        messageBody.textContent = 'Failed to collect the ' + type.label.toLowerCase() + ': ' + message;
+        status.appendChild(messageBody);
+      });
+  }
+
+  // Font Awesome Free 6.7.2 "heart-pulse" (solid, https://fontawesome.com, icons licensed CC BY 4.0), as an
+  // icon definition like the diagnostics icons of argus-diagnostics.js.
+  var HEALTH_ICON = {
+    prefix: 'fas',
+    iconName: 'heart-pulse',
+    icon: [512, 512, [], 'f21e',
+      'M228.3 469.1L47.6 300.4c-4.2-3.9-8.2-8.1-11.9-12.4l87 0c22.6 0 43-13.6 51.7-34.5l10.5-25.2 49.3 109.5c3.8 8.5 12.1 14 21.4 14.1s17.8-5 22-13.3L320 253.7l1.7 3.4c9.5 19 28.9 31 50.1 31l104.5 0c-3.7 4.3-7.7 8.5-11.9 12.4L283.7 469.1c-7.5 7-17.4 10.9-27.7 10.9s-20.2-3.9-27.7-10.9zM503.7 240l-132 0c-3 0-5.8-1.7-7.2-4.4l-23.2-46.3c-4.1-8.1-12.4-13.3-21.5-13.3s-17.4 5.1-21.5 13.3l-41.4 82.8L205.9 158.2c-3.9-8.7-12.7-14.3-22.2-14.1s-18.1 5.9-21.8 14.8l-31.8 76.3c-1.2 3-4.2 4.9-7.4 4.9L16 240c-2.6 0-5 .4-7.3 1.1C3 225.2 0 208.2 0 190.9l0-5.8c0-69.9 50.5-129.5 119.4-141C165 36.5 211.4 51.4 244 84l12 12 12-12c32.6-32.6 79-47.5 124.6-39.9C461.5 55.6 512 115.2 512 185.1l0 5.8c0 16.9-2.8 33.5-8.3 49.1z'],
+  };
+
+  // Renders a Font Awesome icon definition as the <svg> SBA's font-awesome-icon component renders. It starts from
+  // a shallow clone of the template button's own <svg>, so it keeps its size/alignment classes (svg-inline--fa,
+  // fa-fw, ...) and scoped-style attributes; falls back to a standalone <svg>.
+  function actionIcon(templateSvg, definition) {
+    var width = definition.icon[0];
+    var height = definition.icon[1];
+    var pathData = definition.icon[4];
     var svg;
     if (templateSvg) {
       svg = templateSvg.cloneNode(false);
-      svg.setAttribute('class', (svg.getAttribute('class') || '').replace(/\bfa-(?!fw\b|xs\b|sm\b|lg\b|2xs\b)[\w-]+/g, '').trim() + ' fa-heart-pulse');
-      svg.setAttribute('data-icon', 'heart-pulse');
+      var classes = (svg.getAttribute('class') || '').replace(/\bfa-(?!fw\b|xs\b|sm\b|lg\b|2xs\b)[\w-]+/g, '').trim();
+      svg.setAttribute('class', classes + ' fa-' + definition.iconName);
     } else {
       svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('class', 'svg-inline--fa fa-heart-pulse');
+      svg.setAttribute('class', 'svg-inline--fa fa-' + definition.iconName);
       svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      svg.setAttribute('role', 'img');
     }
-    svg.setAttribute('viewBox', HEALTH_ICON_VIEW_BOX);
+    svg.setAttribute('data-prefix', definition.prefix);
+    svg.setAttribute('data-icon', definition.iconName);
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('fill', 'currentColor');
-    path.setAttribute('d', HEALTH_ICON_PATH);
+    path.setAttribute('d', pathData);
     svg.appendChild(path);
     return svg;
   }
 
-  // Adds a "Health" button next to the instance's own actions (journal, notifications,
-  // unregister, ...). It is a clone of an existing button so it carries the same classes
-  // and Vue scoped-style attributes, and is appended last so Vue's own patching, which
-  // anchors on its own nodes, leaves it alone.
-  function upsertHealthButton(group, instanceId, show) {
+  // Adds an action button (e.g. "Health") next to the instance's own actions (journal, notifications,
+  // unregister, ...). It is a clone of an existing button so it carries the same classes and Vue
+  // scoped-style attributes, and is appended last so Vue's own patching, which anchors on its own
+  // nodes, leaves it alone. action: { className, title, icon (a Font Awesome icon definition), onClick(instanceId) }.
+  function upsertActionButton(group, action, instanceId, show) {
     if (!group) return;
-    var existing = group.querySelector(':scope > .argus-health-button');
+    var existing = group.querySelector(':scope > .' + action.className);
     if (!show) {
       if (existing) existing.remove();
       return;
@@ -690,25 +742,63 @@
       existing.dataset.instance = instanceId;
       return;
     }
-    var template = group.querySelector('button');
+    var template = group.querySelector('button:not([data-argus-action])');
     if (!template) return;
 
     var button = template.cloneNode(false);
     button.removeAttribute('id');
     button.classList.remove('is-danger', 'btn-unregister', 'btn-shutdown');
-    button.classList.add('argus-health-button');
+    button.classList.add(action.className);
+    button.setAttribute('data-argus-action', '');
     button.type = 'button';
-    button.title = 'Health report';
-    button.setAttribute('aria-label', 'Health report');
-    button.appendChild(healthIcon(template.querySelector('svg')));
+    button.title = action.title;
+    button.setAttribute('aria-label', action.title);
+    button.appendChild(actionIcon(template.querySelector('svg'), action.icon));
     button.dataset.instance = instanceId;
     button.addEventListener('click', function (event) {
       // The instance row navigates to the instance details on click.
       event.preventDefault();
       event.stopPropagation();
-      openReportDialog(button.dataset.instance);
+      action.onClick(button.dataset.instance);
     });
     group.appendChild(button);
+  }
+
+  var HEALTH_ACTION = {
+    className: 'argus-health-button',
+    title: 'Health report',
+    icon: HEALTH_ICON,
+    onClick: openReportDialog,
+  };
+
+  // Thread Dump / Memory Histogram / VM Report actions, defined by argus-diagnostics.js (none when it isn't loaded).
+  var diagnosticsActions = null;
+
+  function getDiagnosticsActions() {
+    if (diagnosticsActions) return diagnosticsActions;
+    var diagnostics = globalThis.ArgusDiagnostics;
+    if (!diagnostics) return [];
+    diagnosticsActions = diagnostics.types.map(function (type) {
+      return {
+        className: 'argus-diagnostics-button-' + type.key,
+        title: type.label,
+        icon: type.icon,
+        onClick: function (instanceId) {
+          openDiagnosticsDialog(instanceId, type);
+        },
+      };
+    });
+    return diagnosticsActions;
+  }
+
+  // Instance actions, in order: Health, then the diagnostics (when the instance exposes the endpoint).
+  function upsertInstanceActions(group, instance, instanceId, hasReport) {
+    upsertActionButton(group, HEALTH_ACTION, instanceId, hasReport);
+    var diagnostics = globalThis.ArgusDiagnostics;
+    var hasDiagnostics = !!(instance && diagnostics && diagnostics.isAvailable(instance));
+    getDiagnosticsActions().forEach(function (action) {
+      upsertActionButton(group, action, instanceId, hasDiagnostics);
+    });
   }
 
   // Applications list score filter: "All", "Faulty" (yellow, THRESHOLD_ERROR..THRESHOLD_WARNING) or
@@ -926,7 +1016,7 @@
       if (instance) setHidden(li, !instanceMatchesFilter(instance));
 
       var actions = li.querySelector('.application-list-item__header__actions');
-      upsertHealthButton(actions, instanceId, hasReportByInstanceId[instanceId] === true);
+      upsertInstanceActions(actions, instance, instanceId, hasReportByInstanceId[instanceId] === true);
 
       var info = li.querySelector('.instance-item-information');
       if (!info) return;

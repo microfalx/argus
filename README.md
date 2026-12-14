@@ -315,6 +315,25 @@ Automatic collection is deliberately conservative:
 Heap dumps, thread dumps and async-profiler profiles are heavier or depend on external tools, so they are
 only collected on demand.
 
+### On demand, through Actuator and Spring Boot Admin
+
+`argus-spring-actuator` exposes a `diagnostics` endpoint, so an operator can take a thread dump, a memory
+histogram or a VM report of a running instance without shell access to its host:
+
+| Request                                 | Result                                                                    |
+|-----------------------------------------|---------------------------------------------------------------------------|
+| `GET /actuator/diagnostics`             | The types that can be collected on demand: `thread-dump`, `histogram`, `vm-report`. |
+| `POST /actuator/diagnostics/{type}`     | Collects one right away and returns it: name, duration, size and its text content, or the reason it failed. |
+
+Only these three types are exposed. They are text, they take at most a few seconds, and none of them needs
+an external tool. Heap dumps, flight recordings and profiles stay out because they are large, binary or long
+running. A collected diagnostics is also kept by `DiagnosticsService`, so it shows up in the report like any
+other. A memory histogram counts live objects only, which **triggers a full GC**: the JVM pauses while it runs.
+
+`argus-spring-sba` builds on this endpoint: each instance gets **Thread Dump**, **Memory Histogram** and
+**VM Report** tabs, plus matching buttons on the Applications list (see
+[Spring Boot integration](#spring-boot-integration)).
+
 ### Diagnostics in the report
 
 Diagnostics collected during the reporting interval appear in the HTML report (see
@@ -339,8 +358,8 @@ service.
 | `logger`               | `argus-logger`             | Captures logging events (Logback-based) and turns them into `LoggerEvent`s/alerts, independent of the logging framework the host application uses. |
 | `report`               | `argus-report`             | Builds the self-contained HTML report (Thymeleaf-based) out of pluggable fragments; also schedules and sends the report by email/notification. |
 | `spring/core`          | `argus-spring-core`        | Spring Boot bootstrapping glue: indexes Spring-managed services, and registers Spring/Hibernate/JPA/Security-aware object-size estimators so JVM memory diagnostics correctly account for framework object overhead. |
-| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health` through a Spring Boot Actuator `HealthIndicator` and adds a custom `resource` endpoint. |
-| `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges on the wallboard/applications views and a "Health Report" tab per instance. |
+| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health`, issues, alerts and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `issues`, `alerts` and `diagnostics` endpoints. |
+| `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges and filters on the wallboard/applications views, Issues and Alerts views, and a "Health" section per instance (report, issues, alerts, thread dump, memory histogram, VM report). |
 | `monitor` / `inspector` / `web` | `argus-monitor` / `argus-inspector` / `argus-web` | Reserved for a future first-class web UI; currently empty placeholder modules depending on `core`. |
 | `bom`                  | —                          | Bill of materials for consumers that want to align versions across the Argus modules. |
 
@@ -449,16 +468,29 @@ Argus ships three layered Spring modules:
       (`Health.Type.INSTANCE`) onto an Actuator `Status` (`UP`, a custom `IMPACTED` status for `HIGH`
       severity, `OUT_OF_SERVICE` for `CRITICAL`), including the score, severity, textual report and a link
       to the full HTML report as details.
+    * `IssuesHealthIndicator`, `AlertsHealthIndicator` and `LoggerHealthIndicator`, which publish the pending
+      issues, the pending alerts and the warning/error log counters as health details (the Applications list
+      reads its counters and badges from there).
     * A custom `resource` Actuator endpoint that exposes every registered `Resource`, grouped by type.
+    * `issues` and `alerts` endpoints: `GET` lists the active issues (most severe first) or the pending alerts,
+      `POST` acknowledges all of them, `POST /{id}` acknowledges one.
+    * A `diagnostics` endpoint that collects a thread dump, memory histogram or VM report on demand (see
+      [On demand, through Actuator and Spring Boot Admin](#on-demand-through-actuator-and-spring-boot-admin)).
 * **`argus-spring-sba`** adds Spring Boot Admin server-side UI extensions (plain JS/CSS dropped into
   `META-INF/spring-boot-admin-server-ui/extensions`, auto-loaded by SBA):
     * Health badges overlaid on the wallboard hexagons and on the applications list, both service-level
       (worst score across instances) and per-instance, without modifying SBA's own Vue components. Hovering a
       badge lists the worst items behind the score.
     * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row, colored by severity.
-    * A "Health" section on each instance's detail page with Report, Alerts and Issues tabs; Report embeds the
-      application's own HTML report in an iframe, using the `reportPath` detail published by
-      `HealthHealthIndicator`.
+    * Pending Issues/Alerts counts on each instance row and application group, and an **All / Faulty /
+      Impacted** filter on the Applications list.
+    * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,
+      with acknowledgement.
+    * Instance actions on the Applications list: the health report overview, plus **Thread Dump**, **Memory
+      Histogram** and **VM Report**, each shown in a dialog.
+    * A "Health" section on each instance's detail page with Report, Alerts, Issues, Thread Dump, Memory
+      Histogram and VM Report tabs; Report embeds the application's own HTML report in an iframe, using the
+      `reportPath` detail published by `HealthHealthIndicator`.
 
 The Wallboard is SBA's fleet-wide, at-a-glance view (one hexagon per application). Overlaying the Argus
 health score there means an operator can spot a degraded application without opening it — the badge shows
@@ -496,6 +528,51 @@ see right away which component(s) brought the score down without leaving the app
 
 ![Spring Boot Admin applications list with health overview](docs/images/sba-applications-health-overview.png "Health Report overlay for the heimdall instance (score 5.1): the full report as an indented tree - JVM (Memory, GC, File System, Other), Alerts, Issues, Logger - each item with its colored score and the value behind it")
 
+When the fleet is large, the healthy instances are mostly noise. The toolbar of the Applications list gets an
+**All / Faulty / Impacted** filter on the health score. **Faulty** keeps instances in the warning (yellow)
+range, **Impacted** those in the error (red) range. An application stays visible while at least one of its
+instances matches, and an expanded application only shows the matching instances. Each option shows how many
+instances it matches. The filter works on top of SBA's own text filter, and the browser remembers the choice.
+
+<!-- TODO: add screenshot docs/images/sba-applications-score-filter.png - capture the Applications list toolbar with the All / Faulty / Impacted filter (counts visible), "Faulty" or "Impacted" selected, and the list below reduced to the matching applications/instances -->
+![Spring Boot Admin applications list – score filter](docs/images/sba-applications-score-filter.png "The All / Faulty / Impacted filter in the Applications list toolbar, with Impacted selected: only applications with an instance in the red range are listed")
+
+Instances also show their pending **Issues** and **Alerts**: a count per instance, summed on the application
+group title, colored by the highest severity among them. Hovering a count lists the first entries, and clicking
+it opens the matching tab of that instance.
+
+<!-- TODO: add screenshot docs/images/sba-applications-pending-badges.png - capture an application group (expanded) with Issues/Alerts counts on the group title and on the instance rows, ideally with the tooltip of one count open -->
+![Spring Boot Admin applications list – pending issues and alerts](docs/images/sba-applications-pending-badges.png "Issues and Alerts counts on an application group title (summed) and on its instance rows, colored by severity, with the tooltip listing the pending issues of one instance")
+
+The **Issues** and **Alerts** views, in the top navigation bar next to Applications, answer "what is wrong
+across the whole fleet?" in a single table. They list the entries of every online instance, sorted by
+application and instance, with the instance linking to its own tab. Issues show their type, severity, module,
+description and attributes. Alerts show their failure type, severity and message. Both show pending and total
+occurrences, when they were first and last detected, and when they were last acknowledged. **Ack**
+acknowledges one entry and **Acknowledge all** every entry listed. The tables refresh every 10 seconds, and the
+counts on the Applications list catch up on SBA's next status poll. Each instance has the same two tables, for
+that instance only, as the **Issues** and **Alerts** tabs of its Health section.
+
+<!-- TODO: add screenshot docs/images/sba-issues-view.png - capture the top-level Issues view (navbar "Issues") with entries from at least two applications/instances: Service and Instance columns, severity badges, occurrences, detected and acknowledged columns, and the "Acknowledge all" button -->
+![Spring Boot Admin – Issues across instances](docs/images/sba-issues-view.png "The top-level Issues view: active issues of every instance, with Service and Instance columns, type, severity, module, issue description, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
+
+<!-- TODO: add screenshot docs/images/sba-alerts-view.png - capture the top-level Alerts view (navbar "Alerts") with alerts from at least two instances, showing failure type, severity, message and the occurrence/detected/acknowledged columns -->
+![Spring Boot Admin – Alerts across instances](docs/images/sba-alerts-view.png "The top-level Alerts view: pending alerts of every instance, with Service and Instance columns, failure type, severity, message, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
+
+A score tells you *that* an instance is in trouble, and the diagnostics tell you *why*. Each instance row on
+the Applications list has three more buttons next to the health report one: **Thread Dump**, **Memory
+Histogram** and **VM Report**. Each collects one through the instance's `diagnostics` endpoint (see
+[On demand, through Actuator and Spring Boot Admin](#on-demand-through-actuator-and-spring-boot-admin)) and
+shows it in a dialog. The dialog says when it was collected, how long it took and how large it is, and has
+**Copy** and **Download** buttons. All requests go through SBA's own instance proxy, so the browser never
+needs direct access to the monitored application.
+
+<!-- TODO: add screenshot docs/images/sba-applications-diagnostics-actions.png - capture (zoomed) an instance row's action buttons: heart-pulse (health report), staggered bars (thread dump), column chart (memory histogram) and microchip (VM report), ideally hovering one to show its tooltip -->
+![Spring Boot Admin applications list – diagnostics actions](docs/images/sba-applications-diagnostics-actions.png "An instance row's actions in the Applications list: Health report, Thread Dump, Memory Histogram and VM Report buttons next to SBA's own buttons")
+
+<!-- TODO: add screenshot docs/images/sba-applications-thread-dump-dialog.png - click the thread dump button of an instance and capture the dialog: title with the application name, the instance URL, the "Collected at ... · in ... · size" line with Copy/Download, and the beginning of the dump -->
+![Spring Boot Admin applications list – thread dump dialog](docs/images/sba-applications-thread-dump-dialog.png "The Thread Dump dialog opened from the Applications list: collection time, duration and size, Copy and Download buttons, and the jstack-style thread dump")
+
 Once an operator has narrowed the problem down to one instance, the badges and the overview aren't enough to
 diagnose it — the "Health Report" tab closes that gap by embedding that instance's own Argus HTML report (the
 same report described above, with the full group/item breakdown, logs and environment) directly in SBA, without
@@ -531,6 +608,27 @@ acknowledged state) the log events were aggregated into.
 > or other dependency gets a card for each one, next to the `Service`, `Server` and `Database` cards shown
 > here. Like the report screenshots above, these were taken from Heimdall in demo mode, so the scores and
 > values are randomly generated.
+
+The same diagnostics are available on each instance's detail page, as the last three tabs of its **Health**
+section. **Thread Dump** and **VM Report** are collected as soon as the tab opens. **Memory Histogram** waits
+for the **Collect** button, because it triggers a full GC. **Collect again** takes a fresh one, and the last
+result of each instance stays in the tab (and in the dialog) until the page is reloaded.
+
+* **Thread Dump**: the `jstack` format, with thread states, full stack traces, the locks each thread holds or
+  waits for, and deadlock detection.
+* **Memory Histogram**: the number of instances and bytes per class, largest first, the same output as
+  `jmap -histo`.
+* **VM Report**: `VM.info` (JVM version and flags, GC and heap layout, metaspace, code cache, OS, CPU and
+  memory) followed by native memory usage by area, when native memory tracking is enabled.
+
+<!-- TODO: add screenshot docs/images/sba-instance-thread-dump-tab.png - open an instance's details, Health section > "Thread Dump" tab; capture the sidebar (Report, Alerts, Issues, Thread Dump, Memory Histogram, VM Report) and the collected dump with its Collect again / Copy / Download buttons -->
+![Spring Boot Admin instance Thread Dump tab](docs/images/sba-instance-thread-dump-tab.png "The Thread Dump tab of an instance's Health section: Collect again button, collection time/duration/size with Copy and Download, and the thread dump")
+
+<!-- TODO: add screenshot docs/images/sba-instance-memory-histogram-tab.png - Health section > "Memory Histogram" tab after pressing Collect; capture the histogram header (num, #instances, #bytes, class name) and the top classes -->
+![Spring Boot Admin instance Memory Histogram tab](docs/images/sba-instance-memory-histogram-tab.png "The Memory Histogram tab: the class histogram of live objects (instances and bytes per class, largest first)")
+
+<!-- TODO: add screenshot docs/images/sba-instance-vm-report-tab.png - Health section > "VM Report" tab; capture the beginning of the VM Info section (JVM version, flags) and, if possible, scroll to the Native Memory section on an instance started with -XX:NativeMemoryTracking=summary -->
+![Spring Boot Admin instance VM Report tab](docs/images/sba-instance-vm-report-tab.png "The VM Report tab: VM.info output (JVM version, flags, GC, heap, metaspace, code cache, OS) followed by native memory usage by area")
 
 Together these mean a Spring Boot application only needs `argus-spring-actuator` (and, for a fleet view,
 `argus-spring-sba` on the Spring Boot Admin server) to get health scores and reports surfaced without any

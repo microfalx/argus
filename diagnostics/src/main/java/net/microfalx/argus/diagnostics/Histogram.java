@@ -60,7 +60,7 @@ public class Histogram extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.HISTOGRAM;
     }
 

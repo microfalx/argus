@@ -68,7 +68,7 @@ public class ThreadDump extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.THREAD_DUMP;
     }
 

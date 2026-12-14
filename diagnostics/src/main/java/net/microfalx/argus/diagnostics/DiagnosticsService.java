@@ -155,6 +155,28 @@ public class DiagnosticsService extends AbstractService {
         return diagnostics;
     }
 
+    /**
+     * Collects (synchronously, in the calling thread) a new diagnostics of the specified type, with default options.
+     * <p>
+     * The diagnostics is added to the store and returned after the collection completes; a failure is not thrown
+     * but recorded in the diagnostics (see {@link Diagnostics#getFailure()}).
+     *
+     * @param type        the diagnostics type
+     * @param name        the name of the diagnostics
+     * @param description the description of the diagnostics (usually the reason why it was collected), can be null
+     * @return a non-null instance
+     */
+    public Diagnostics collect(Diagnostics.Type type, String name, String description) {
+        Diagnostics diagnostics = start(type, name, description, null);
+        diagnostics.collect();
+        if (diagnostics.getFailure() != null) {
+            LOGGER.warn("Diagnostics '{}' failed: {}", name, diagnostics.getFailure());
+        } else {
+            LOGGER.info("Diagnostics '{}' collected in {}", name, diagnostics.getDuration());
+        }
+        return diagnostics;
+    }
+
     @Override
     public void initialize(Object... context) {
 
@@ -215,14 +237,7 @@ public class DiagnosticsService extends AbstractService {
         try {
             getThreadPool().execute(() -> {
                 try {
-                    Diagnostics diagnostics = start(type, name, description, null);
-                    diagnostics.collect();
-                    update(diagnostics);
-                    if (diagnostics.getFailure() != null) {
-                        LOGGER.warn("Diagnostics '{}' failed: {}", name, diagnostics.getFailure());
-                    } else {
-                        LOGGER.info("Diagnostics '{}' collected in {}", name, diagnostics.getDuration());
-                    }
+                    collect(type, name, description);
                 } catch (Exception e) {
                     LOGGER.atError().setCause(e).log("Failed to collect diagnostics '{}'", name);
                 } finally {

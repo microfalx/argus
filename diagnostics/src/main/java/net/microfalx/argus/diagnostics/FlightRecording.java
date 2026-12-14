@@ -64,7 +64,7 @@ public class FlightRecording extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.FLIGHT_RECORDING;
     }
 

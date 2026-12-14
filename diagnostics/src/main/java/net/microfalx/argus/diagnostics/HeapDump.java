@@ -71,7 +71,7 @@ public class HeapDump extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.HEAP_DUMP;
     }
 

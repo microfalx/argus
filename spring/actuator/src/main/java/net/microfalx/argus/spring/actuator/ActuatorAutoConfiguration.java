@@ -55,6 +55,13 @@ public class ActuatorAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(DiagnosticsEndpoint.class)
+    @ConditionalOnAvailableEndpoint(endpoint = DiagnosticsEndpoint.class)
+    public DiagnosticsEndpoint diagnosticsEndpoint() {
+        return new DiagnosticsEndpoint();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(ResourceEndpoint.class)
     @ConditionalOnAvailableEndpoint(endpoint = ResourceEndpoint.class)
     public ResourceEndpoint resourceEndpoint() {

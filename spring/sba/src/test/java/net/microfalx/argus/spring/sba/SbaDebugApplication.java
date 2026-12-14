@@ -88,6 +88,11 @@ public class SbaDebugApplication {
         return new FakeAlertsEndpoint(alerts);
     }
 
+    @Bean
+    public FakeDiagnosticsEndpoint fakeDiagnosticsEndpoint() {
+        return new FakeDiagnosticsEndpoint();
+    }
+
     private static Map<String, Object> fakeIssue(String severity, String type, String module, String name, int pending, int total) {
         Map<String, Object> issue = new LinkedHashMap<>();
         issue.put("id", UUID.randomUUID().toString());
@@ -219,6 +224,70 @@ public class SbaDebugApplication {
         @WriteOperation
         public Map<String, Object> acknowledge(@Selector String id) {
             return pending.acknowledge(id);
+        }
+    }
+
+    // Stands in for argus-spring-actuator's DiagnosticsEndpoint (same endpoint id and JSON shape), so the
+    // "Thread Dump"/"Memory Histogram"/"VM Report" instance tabs and Applications list actions can be exercised. The thread
+    // dump is real (from the thread MBean), the histogram is made up.
+    @Endpoint(id = "diagnostics")
+    static class FakeDiagnosticsEndpoint {
+
+        @ReadOperation
+        public List<String> types() {
+            return List.of("thread-dump", "histogram", "vm-report");
+        }
+
+        @WriteOperation
+        public Map<String, Object> collect(@Selector String type) {
+            long start = System.currentTimeMillis();
+            String content = switch (type) {
+                case "thread-dump" -> threadDump();
+                case "histogram" -> histogram();
+                case "vm-report" -> "VM Info\n=======\nJava " + System.getProperty("java.version") + " ("
+                        + System.getProperty("java.vm.name") + ")\n\nNative Memory\n=============\n"
+                        + "Native memory tracking is not enabled\n";
+                default -> throw new IllegalArgumentException("Unsupported diagnostics type: " + type);
+            };
+            Map<String, Object> diagnostics = new LinkedHashMap<>();
+            diagnostics.put("id", UUID.randomUUID().toString());
+            diagnostics.put("name", type);
+            diagnostics.put("description", "Fake diagnostics for SBA debugging");
+            diagnostics.put("type", type.toUpperCase().replace('-', '_'));
+            diagnostics.put("durationMillis", System.currentTimeMillis() - start);
+            diagnostics.put("size", content.length());
+            diagnostics.put("mimeType", "text/plain");
+            diagnostics.put("content", content);
+            return diagnostics;
+        }
+
+        private static String threadDump() {
+            StringBuilder builder = new StringBuilder();
+            for (java.lang.management.ThreadInfo thread : java.lang.management.ManagementFactory.getThreadMXBean()
+                    .dumpAllThreads(true, true)) {
+                builder.append('"').append(thread.getThreadName()).append("\" #").append(thread.getThreadId())
+                        .append('\n').append("   java.lang.Thread.State: ").append(thread.getThreadState()).append('\n');
+                for (StackTraceElement element : thread.getStackTrace()) {
+                    builder.append("\tat ").append(element).append('\n');
+                }
+                builder.append('\n');
+            }
+            return builder.toString();
+        }
+
+        private static String histogram() {
+            StringBuilder builder = new StringBuilder(" num     #instances         #bytes  class name (module)\n"
+                    + "-------------------------------------------------------\n");
+            String[] classes = {"[B (java.base@21)", "java.lang.String (java.base@21)", "java.util.HashMap$Node (java.base@21)",
+                    "[Ljava.lang.Object; (java.base@21)", "java.util.concurrent.ConcurrentHashMap$Node (java.base@21)"};
+            long total = 0;
+            for (int i = 0; i < classes.length; i++) {
+                long instances = ThreadLocalRandom.current().nextLong(1_000, 500_000) / (i + 1);
+                long bytes = instances * (16 + 8L * (classes.length - i));
+                total += bytes;
+                builder.append(String.format("%4d:%15d%15d  %s%n", i + 1, instances, bytes, classes[i]));
+            }
+            return builder.append(String.format("Total%30d%n", total)).toString();
         }
     }
 }

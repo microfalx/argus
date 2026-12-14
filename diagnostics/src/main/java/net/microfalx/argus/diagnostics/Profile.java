@@ -65,7 +65,7 @@ public class Profile extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.PROFILE;
     }
 

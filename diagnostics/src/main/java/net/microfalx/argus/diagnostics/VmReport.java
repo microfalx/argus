@@ -70,7 +70,7 @@ public class VmReport extends Diagnostics {
     }
 
     @Override
-    protected Type getType() {
+    public Type getType() {
         return Type.VM_REPORT;
     }
 

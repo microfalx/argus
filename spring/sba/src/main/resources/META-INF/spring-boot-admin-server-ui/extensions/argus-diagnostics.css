@@ -1,0 +1,58 @@
+/*
+ * Styles of argus-diagnostics.js: the result of a collected diagnostics (thread dump, memory histogram), shown in
+ * the instance tabs and in the dialog opened from the Applications list (argus-wallboard-score.js).
+ */
+
+.argus-diag__body > div:empty {
+  display: none;
+}
+
+.argus-diag__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 0.8125rem;
+  color: #6b7280;
+}
+
+.argus-diag__info {
+  flex: 1;
+}
+
+.argus-diag__content {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  max-height: 70vh;
+  overflow: auto;
+  white-space: pre;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #1f2937;
+  background: #f9fafb;
+}
+
+.argus-diag .message {
+  margin: 1rem;
+}
+
+/* In the dialog the body scrolls already; the content keeps its own scroll bars (wide lines). */
+.argus-health-modal__panel--wide {
+  max-width: min(1400px, 95vw);
+}
+
+.argus-health-modal__panel--wide .argus-diag__content {
+  max-height: none;
+}
+
+.argus-health-modal__panel--wide .argus-diag__meta {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.argus-health-modal__status {
+  padding: 1rem 0;
+  color: #6b7280;
+}
