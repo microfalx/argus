@@ -180,7 +180,7 @@ Expose the Argus endpoints next to `health`, and show the health details so Spri
 (secure them first, see [Security](#security)):
 
 ```properties
-management.endpoints.web.exposure.include=health,info,resource,issues,alerts,diagnostics
+management.endpoints.web.exposure.include=health,info,resource,healthevents,issues,alerts,diagnostics
 management.endpoint.health.show-details=when-authorized
 ```
 
@@ -425,6 +425,39 @@ Collection<Health.Event> lastDay = healthService.getEvents(Resource.Type.SERVER,
 The [HTML report](#html-report) rebuilds the episodes from the events and counts and times them per resource,
 per group and per item (see the Summary and Health fragments).
 
+Outside the process, `argus-spring-actuator` exposes them through the `healthevents` endpoint
+(`GET /actuator/healthevents`, optionally `?since=<ISO-8601 instant>` and `?type=<resource type>`), each event
+tagged with its resource type, its timestamp with an offset and a one-line summary. `argus-spring-sba` polls it
+and shows the events in the Spring Boot Admin **Journal**, as `HEALTH_DEGRADED` / `HEALTH_RECOVERED` entries
+next to the `STATUS_CHANGED` (`UP`/`DOWN`) ones (see [Spring Boot integration](#spring-boot-integration)).
+
+```json
+[
+  {
+    "id": "9374a319-b1ca-49f1-9353-fbd9778e7f78",
+    "episodeId": "9374a319-b1ca-49f1-9353-fbd9778e7f78",
+    "kind": "DEGRADATION",
+    "resource": "DATABASE",
+    "scope": "RESOURCE",
+    "from": "HEALTHY",
+    "to": "IMPACTED",
+    "score": 5.4,
+    "severity": "HIGH",
+    "episodeStart": true,
+    "episodeEnd": false,
+    "createdAt": "2026-12-16T16:53:12.046-05:00",
+    "summary": "Database health degraded from HEALTHY to IMPACTED (score 5.4), worst: Connections 3.1",
+    "groups": { "Connections": 5.4 },
+    "items": [
+      { "name": "Connections", "group": "Pool", "score": 3.1, "value": 95.0, "description": "95% of the pool in use" }
+    ]
+  }
+]
+```
+
+<!-- TODO: add screenshot docs/images/sba-journal-health-events.png -->
+![Spring Boot Admin Journal with health events](docs/images/sba-journal-health-events.png "The SBA Journal: HEALTH_DEGRADED and HEALTH_RECOVERED entries listed next to the REGISTERED, STATUS_CHANGED and ENDPOINTS_DETECTED instance events")
+
 ### Issues and alerts
 
 Argus distinguishes between two ways a problem can surface:
@@ -549,8 +582,8 @@ service.
 | `logger`               | `argus-logger`             | Captures logging events (Logback-based) and turns them into `LoggerEvent`s/alerts, independent of the logging framework the host application uses. |
 | `report`               | `argus-report`             | Builds the self-contained HTML report (Thymeleaf-based) out of pluggable fragments; also schedules and sends the report by email/notification. |
 | `spring/core`          | `argus-spring-core`        | Spring Boot bootstrapping glue: indexes Spring-managed services, and registers Spring/Hibernate/JPA/Security-aware object-size estimators so JVM memory diagnostics correctly account for framework object overhead. |
-| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health`, issues, alerts and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `issues`, `alerts` and `diagnostics` endpoints. |
-| `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges and filters on the wallboard/applications views, Issues and Alerts views, and a "Health" section per instance (report, issues, alerts, thread dump, memory histogram, VM report). |
+| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health`, issues, alerts and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `healthevents`, `issues`, `alerts` and `diagnostics` endpoints. |
+| `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges and filters on the wallboard/applications views, Issues and Alerts views, a "Health" section per instance (report, issues, alerts, thread dump, memory histogram, VM report), and the health events in the Journal. |
 | `spring/deploy`        | `argus-spring-deploy`      | A ready-to-run Spring Boot Admin server with `argus-spring-sba` included, packaged as a container image. It monitors itself with Argus, serves its own HTML report, and is configured through environment variables (`SBA_USERNAME`, `SBA_PASSWORD`, `SBA_PUBLIC_URL`, `ARGUS_REPORT_TOKEN`, ...; see its [`application.properties`](spring/deploy/src/main/resources/application.properties)). |
 | `web`                  | `argus-web`                | Reserved for a future first-class web UI; currently an empty placeholder module depending on `core`. |
 | `monitor`              | `argus-monitor`            | Placeholder, currently excluded from the build. |
@@ -660,6 +693,8 @@ Argus ships three layered Spring modules:
       issues, the pending alerts and the warning/error log counters as health details (the Applications list
       reads its counters and badges from there).
     * A custom `resource` Actuator endpoint that exposes every registered `Resource`, grouped by type.
+    * A `healthevents` endpoint that lists the [health events](#health-events) (degradations and recoveries)
+      of every resource type, oldest first; `?since=` returns only the newer ones and `?type=` one resource type.
     * `issues` and `alerts` endpoints: `GET` lists the active issues (most severe first) or the pending alerts,
       `POST` acknowledges all of them, `POST /{id}` acknowledges one.
     * A `diagnostics` endpoint that collects a thread dump, memory histogram or VM report on demand (see
@@ -679,6 +714,18 @@ Argus ships three layered Spring modules:
     * A "Health" section on each instance's detail page with Report, Alerts, Issues, Thread Dump, Memory
       Histogram and VM Report tabs; Report embeds the application's own HTML report in an iframe, using the
       `reportPath` detail published by `HealthHealthIndicator`.
+    * Health events in the **Journal**: a server-side collector polls the `healthevents` endpoint of every
+      instance (through SBA's own instance client, so with the same credentials) and the events show up as
+      `HEALTH_DEGRADED` / `HEALTH_RECOVERED` entries next to the instance events, live and filterable by type;
+      expanding one shows the event (summary, areas, score, group scores and the worst items). They are merged
+      only into the Journal's feed (`/instances/events`), never into SBA's event store, so they do not affect the
+      instances or the notifiers. The applications persist their events, so the SBA keeps them only in memory and
+      loads them again after a restart. Configured with `argus.sba.health-events.*`: `enabled` (`true`),
+      `interval` (`30s`), `timeout` (`10s`), `history` (`7d`, how far back to load) and `max-events` (`100` per
+      instance).
+
+<!-- TODO: add screenshot docs/images/sba-journal-health-event-details.png -->
+![Spring Boot Admin Journal – health event details](docs/images/sba-journal-health-event-details.png "An expanded HEALTH_DEGRADED entry in the SBA Journal: summary, resource type, areas before and after, score, episode, group scores and the lowest scored items")
 
 ![Spring Boot Admin wallboard with health badges](docs/images/sba-wallboard-health-badges.png "SBA Wallboard view: application hexagons, each overlaid with an Argus Health badge (score pill, plus avg/max when the application has multiple instances)")
 
@@ -755,7 +802,7 @@ application has started.
 Argus exposes what a service knows about itself, and some of it is sensitive. Before enabling it in
 production:
 
-* **Secure the Actuator endpoints.** Expose `resource`, `issues`, `alerts` and `diagnostics` only to
+* **Secure the Actuator endpoints.** Expose `resource`, `healthevents`, `issues`, `alerts` and `diagnostics` only to
   authenticated users, or only to the Spring Boot Admin server. `diagnostics` returns thread dumps (thread
   names, stack traces) and VM reports (JVM flags and the command line, which can contain secrets). A memory
   histogram **triggers a full GC**, so an open endpoint is also an easy way to pause the service. `POST` on

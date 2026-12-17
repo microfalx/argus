@@ -25,3 +25,7 @@ management:
       enabled: true
     env:
       enabled: true
+argus:
+  sba:
+    health-events:
+      interval: 10s

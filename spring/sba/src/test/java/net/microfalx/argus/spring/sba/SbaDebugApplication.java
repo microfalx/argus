@@ -93,6 +93,11 @@ public class SbaDebugApplication {
         return new FakeDiagnosticsEndpoint();
     }
 
+    @Bean
+    public FakeHealthEventsEndpoint fakeHealthEventsEndpoint() {
+        return new FakeHealthEventsEndpoint();
+    }
+
     private static Map<String, Object> fakeIssue(String severity, String type, String module, String name, int pending, int total) {
         Map<String, Object> issue = new LinkedHashMap<>();
         issue.put("id", UUID.randomUUID().toString());
@@ -288,6 +293,66 @@ public class SbaDebugApplication {
                 builder.append(String.format("%4d:%15d%15d  %s%n", i + 1, instances, bytes, classes[i]));
             }
             return builder.append(String.format("Total%30d%n", total)).toString();
+        }
+    }
+
+    // Stands in for argus-spring-actuator's HealthEventsEndpoint (same endpoint id and JSON shape), so the health
+    // events can be seen in the Journal: a short history is made up at startup, then the service alternates between
+    // a degradation and a recovery every minute (picked up by the next poll, see argus.sba.health-events.interval).
+    @Endpoint(id = "healthevents")
+    static class FakeHealthEventsEndpoint {
+
+        private final List<Map<String, Object>> events = new ArrayList<>();
+        private String episodeId;
+
+        FakeHealthEventsEndpoint() {
+            java.time.ZonedDateTime now = java.time.ZonedDateTime.now();
+            add(now.minusHours(5), "SERVICE", "HEALTHY", "IMPACTED", 6.1f);
+            add(now.minusHours(4), "SERVICE", "IMPACTED", "FAULTY", 3.2f);
+            add(now.minusHours(3), "SERVICE", "FAULTY", "HEALTHY", 8.7f);
+            add(now.minusMinutes(30), "DATABASE", "HEALTHY", "IMPACTED", 5.4f);
+        }
+
+        @ReadOperation
+        public synchronized List<Map<String, Object>> list(@org.springframework.lang.Nullable String since) {
+            java.time.ZonedDateTime now = java.time.ZonedDateTime.now();
+            Map<String, Object> last = events.get(events.size() - 1);
+            if (java.time.ZonedDateTime.parse((String) last.get("createdAt")).isBefore(now.minusMinutes(1))) {
+                boolean impacted = "IMPACTED".equals(last.get("to"));
+                add(now, "DATABASE", (String) last.get("to"), impacted ? "HEALTHY" : "IMPACTED", impacted ? 8.9f : 5.4f);
+            }
+            java.time.Instant start = since == null ? java.time.Instant.EPOCH : java.time.Instant.parse(since);
+            return events.stream().filter(event -> !java.time.ZonedDateTime.parse((String) event.get("createdAt"))
+                    .toInstant().isBefore(start)).toList();
+        }
+
+        private void add(java.time.ZonedDateTime createdAt, String resource, String from, String to, float score) {
+            String id = UUID.randomUUID().toString();
+            boolean recovery = "HEALTHY".equals(to) || ("IMPACTED".equals(to) && "FAULTY".equals(from));
+            if ("HEALTHY".equals(from)) episodeId = id;
+            Map<String, Object> event = new LinkedHashMap<>();
+            event.put("id", id);
+            event.put("episodeId", episodeId);
+            event.put("kind", recovery ? "RECOVERY" : "DEGRADATION");
+            event.put("resource", resource);
+            event.put("scope", "RESOURCE");
+            event.put("from", from);
+            event.put("to", to);
+            event.put("score", score);
+            event.put("severity", score >= 7 ? "NONE" : score >= 4 ? "HIGH" : "CRITICAL");
+            event.put("episodeStart", "HEALTHY".equals(from));
+            event.put("episodeEnd", "HEALTHY".equals(to));
+            event.put("createdAt", createdAt.toOffsetDateTime().toString());
+            String direction = recovery ? "recovered" : "degraded";
+            String name = resource.charAt(0) + resource.substring(1).toLowerCase();
+            event.put("summary", String.format("%s health %s from %s to %s (score %.1f)%s", name, direction, from, to,
+                    score, recovery ? "" : ", worst: Connections 3.1"));
+            event.put("groups", Map.of("General", score));
+            if (!recovery) {
+                event.put("items", List.of(Map.of("name", "Connections", "group", "Pool", "score", 3.1f,
+                        "value", 95f, "description", "95% of the pool in use")));
+            }
+            events.add(event);
         }
     }
 }

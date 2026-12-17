@@ -75,6 +75,31 @@ that instance only, as the **Issues** and **Alerts** tabs of its Health section.
 
 ![Spring Boot Admin – Alerts across instances](images/sba-alerts-view.png "The top-level Alerts view: pending alerts of every instance, with Service and Instance columns, failure type, severity, message, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
 
+## Health events in the Journal
+
+SBA's **Journal** lists what happened to each instance: registrations, endpoint detection and the
+`STATUS_CHANGED` events, which only say `UP` or `DOWN`. Argus adds its [health events](../README.md#health-events)
+to the same list. Each time the score of a resource crosses the warning or error threshold, an entry appears:
+`HEALTH_DEGRADED` when the health gets worse (`HEALTHY -> IMPACTED`, `IMPACTED -> FAULTY`) and `HEALTH_RECOVERED`
+when it gets better. The degradations that stay above `DOWN` now leave a trace, and the "Event" filter can show
+just them. Expand an entry to see the event: its summary (for example *Database health degraded from HEALTHY to
+IMPACTED (score 5.4), worst: Connections 3.1*), the resource type, the areas before and after, the score, the
+episode it belongs to, the score of each group and the lowest scored items.
+
+<!-- TODO: add screenshot docs/images/sba-journal-health-events.png -->
+![Spring Boot Admin – Journal with health events](images/sba-journal-health-events.png "The Journal: HEALTH_DEGRADED and HEALTH_RECOVERED entries listed next to the REGISTERED, STATUS_CHANGED and ENDPOINTS_DETECTED instance events")
+
+<!-- TODO: add screenshot docs/images/sba-journal-health-events-filter.png -->
+![Spring Boot Admin – Journal filtered by health events](images/sba-journal-health-events-filter.png "The Journal's Event filter with HEALTH_DEGRADED and HEALTH_RECOVERED selected: only the threshold crossings of the fleet")
+
+<!-- TODO: add screenshot docs/images/sba-journal-health-event-details.png -->
+![Spring Boot Admin – health event details](images/sba-journal-health-event-details.png "An expanded HEALTH_DEGRADED entry: summary, resource type, areas before and after, score, episode, group scores and the lowest scored items")
+
+The events come from the `healthevents` endpoint of each instance, which the SBA polls every 30 seconds and as
+soon as the instance's endpoints are detected (`argus.sba.health-events.interval`). The endpoint has to be
+exposed (`management.endpoints.web.exposure.include`). The first poll loads the last 7 days
+(`argus.sba.health-events.history`). After that, each poll asks only for the events newer than the last one.
+
 ## Diagnostics from the Applications list
 
 A score tells you *that* an instance is in trouble, and the diagnostics tell you *why*. Each instance row on
