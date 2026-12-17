@@ -723,9 +723,6 @@ Argus ships three layered Spring modules:
       `interval` (`30s`), `timeout` (`10s`), `history` (`7d`, how far back to load) and `max-events` (`100` per
       instance).
 
-<!-- TODO: add screenshot docs/images/sba-journal-health-event-details.png -->
-![Spring Boot Admin Journal – health event details](docs/images/sba-journal-health-event-details.png "An expanded HEALTH_DEGRADED entry in the SBA Journal: summary, resource type, areas before and after, score, episode, group scores and the lowest scored items")
-
 ![Spring Boot Admin wallboard with health badges](docs/images/sba-wallboard-health-badges.png "SBA Wallboard view: application hexagons, each overlaid with an Argus Health badge (score pill, plus avg/max when the application has multiple instances)")
 
 A walkthrough of each view, with screenshots, is in [docs/spring-boot-admin.md](docs/spring-boot-admin.md).
