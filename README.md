@@ -455,7 +455,6 @@ next to the `STATUS_CHANGED` (`UP`/`DOWN`) ones (see [Spring Boot integration](#
 ]
 ```
 
-<!-- TODO: add screenshot docs/images/sba-journal-health-events.png -->
 ![Spring Boot Admin Journal with health events](docs/images/sba-journal-health-events.png "The SBA Journal: HEALTH_DEGRADED and HEALTH_RECOVERED entries listed next to the REGISTERED, STATUS_CHANGED and ENDPOINTS_DETECTED instance events")
 
 ### Issues and alerts
