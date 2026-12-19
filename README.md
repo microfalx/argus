@@ -588,7 +588,7 @@ service.
 | `monitor`              | `argus-monitor`            | Placeholder, currently excluded from the build. |
 | `bom`                  | `argus-bom`                | Bill of materials for consumers that want to align versions across the Argus modules. |
 
-Outside the Maven build, [`grafana/docker`](grafana/docker/README.md) holds a Docker Compose stack (Grafana,
+Outside the Maven build, [`grafana/docker`](infra/grafana/README.md) holds a Docker Compose stack (Grafana,
 Prometheus, Loki, Tempo and Alloy) for the metrics, logs and traces of services that run Argus.
 
 A typical dependency direction is `api` ← `core` ← `report`/`logger`, with the `spring/*` modules layering
