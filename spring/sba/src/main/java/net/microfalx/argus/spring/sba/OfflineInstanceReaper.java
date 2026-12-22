@@ -21,7 +21,7 @@ public class OfflineInstanceReaper {
         this.instanceRegistry = instanceRegistry;
     }
 
-    @Scheduled(fixedDelay = 10_000)
+    @Scheduled(fixedDelay = 60_000)
     public void purgeOfflineInstances() {
         Instant cutoff = Instant.now().minus(properties.getOfflineThreshold());
         instanceRegistry.getInstances()
