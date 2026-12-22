@@ -434,7 +434,9 @@
     if (stats.count > 1) {
       var extra = document.createElement('span');
       extra.className = 'argus-health-extra';
-      extra.textContent = 'avg ' + format(stats.avg) + '  ·  max ' + format(stats.max);
+      extra.textContent = format(stats.avg) + ' / ' + format(stats.max);
+      extra.title = 'Average / maximum health score across ' + stats.count +
+        ' instances (the pill shows the lowest)';
       badge.appendChild(extra);
     }
 
