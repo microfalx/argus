@@ -6,6 +6,8 @@ import net.microfalx.argus.api.*;
 import net.microfalx.configuration.Configuration;
 import net.microfalx.jvm.ServerMetrics;
 import net.microfalx.jvm.VirtualMachineMetrics;
+import net.microfalx.jvm.model.Server;
+import net.microfalx.jvm.model.VirtualMachine;
 import net.microfalx.lang.ClassUtils;
 import net.microfalx.lang.IdGenerator;
 import net.microfalx.lang.Initializable;
@@ -639,6 +641,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Health health = getHealth(Resource.Type.SERVICE);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVICE, getSlotId())
                 .withGroup(getService().getName()).withHealth(health)
+                .withData(VirtualMachine.get())
                 .withName(getService().getName() + " " + service.getSlotId());
         return resource.withHealth(health);
     }
@@ -647,6 +650,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Health health = getHealth(Resource.Type.SERVER);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVER, getHostname())
                 .withGroup(getClusterName()).withHealth(health)
+                .withData(Server.get())
                 .withName(getHostname());
         return resource.withHealth(health);
     }

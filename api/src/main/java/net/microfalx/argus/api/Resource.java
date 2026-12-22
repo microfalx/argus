@@ -41,6 +41,13 @@ public final class Resource extends NamedIdentityAware<String> implements Serial
     private Health health;
 
     /**
+     * Holds the data associated with the resource. This is an optional field and can be used to store additional
+     * information about the resource, like info about server, service, database, etc. The data can be of any type
+     * and is not used by the framework.
+     */
+    private Object data;
+
+    /**
      * A collection of instances of the resource. This collection is empty by default and can be populated.
      */
     private Collection<Resource> instances = emptyList();
@@ -115,6 +122,18 @@ public final class Resource extends NamedIdentityAware<String> implements Serial
         Resource copy = (Resource) copy();
         copy.instances = new ArrayList<>(instances);
         copy.updateGroup();
+        return copy;
+    }
+
+    /**
+     * Returns a new resource with the data replaced.
+     *
+     * @param data the new data
+     * @return a non-null instance
+     */
+    public Resource withData(Object data) {
+        Resource copy = (Resource) copy();
+        copy.data = data;
         return copy;
     }
 
