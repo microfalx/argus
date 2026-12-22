@@ -1,0 +1,67 @@
+/* Error/warning messages of the Argus extensions, styled like SBA's own sba-alert component (the
+   "Server connection failed." banner): a tinted, slightly translucent box with a 4px top border, an
+   exclamation icon, a bold title and the message below it. sba-alert is not resolvable from a plain
+   extension and SBA ships a purged Tailwind build, so the same values are reproduced here in plain CSS.
+
+   <div class="argus-alert argus-alert--error" role="alert">
+     <div class="argus-alert__text">
+       <p class="argus-alert__title">Title</p>
+       <p class="argus-alert__message">Message</p>
+     </div>
+   </div>
+
+   Use argus-alert--warning for the orange variant; title and message are both optional. */
+
+.argus-alert {
+  display: flex;
+  align-items: flex-start;
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-top: 4px solid;
+  border-bottom-left-radius: 0.25rem;
+  border-bottom-right-radius: 0.25rem;
+  box-shadow: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  text-align: left;
+}
+
+.argus-alert::before {
+  /* Font Awesome Free "circle-exclamation" (solid, https://fontawesome.com, icons licensed CC BY 4.0): the icon sba-alert uses. */
+  content: '';
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin: 0.25rem 1rem 0 0;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zm0-384c13.3 0 24 10.7 24 24l0 112c0 13.3-10.7 24-24 24s-24-10.7-24-24l0-112c0-13.3 10.7-24 24-24zM224 352a32 32 0 1 1 64 0 32 32 0 1 1 -64 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zm0-384c13.3 0 24 10.7 24 24l0 112c0 13.3-10.7 24-24 24s-24-10.7-24-24l0-112c0-13.3 10.7-24 24-24zM224 352a32 32 0 1 1 64 0 32 32 0 1 1 -64 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.argus-alert__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.argus-alert__title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.argus-alert__message {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.argus-alert--error {
+  background-color: #ffe2e2cc;
+  border-color: var(--color-red-400, #ff6568);
+  color: var(--color-red-700, #bf000f);
+}
+
+.argus-alert--warning {
+  background-color: #ffedd5cc;
+  border-color: var(--color-orange-500, #fe6e00);
+  color: var(--color-orange-700, #c53c00);
+}

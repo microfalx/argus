@@ -1,0 +1,29 @@
+/* Styles for the Servers view (argus-servers.js). The table itself uses the argus-table styles from
+   argus-issues.css and the health pill from argus-wallboard-score.css. */
+
+.argus-servers td {
+  vertical-align: middle;
+}
+
+/* Thin usage bar below a CPU / memory / swap / disk value. */
+.argus-usage {
+  height: 4px;
+  margin-top: 0.25rem;
+  min-width: 6rem;
+  border-radius: 9999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.argus-usage__bar {
+  height: 100%;
+  background: var(--color-green-400, #5cb85c);
+}
+
+.argus-usage--medium .argus-usage__bar {
+  background: var(--color-yellow-500, #f0ad4e);
+}
+
+.argus-usage--high .argus-usage__bar {
+  background: var(--color-red-400, #d9534f);
+}
