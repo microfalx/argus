@@ -124,8 +124,11 @@
       // globally registered and so isn't resolvable by tag name from a plain extension.
       var content;
       if (!url) {
-        content = h('div', { class: 'message is-warning' }, [
-          h('div', { class: 'message-body' }, 'No health report available for this instance.'),
+        // Styled like SBA's sba-alert (see argus-alert.css).
+        content = h('div', { class: 'argus-alert argus-alert--warning', role: 'alert', style: 'margin-top: 0;' }, [
+          h('div', { class: 'argus-alert__text' }, [
+            h('p', { class: 'argus-alert__title' }, 'No health report available for this instance.'),
+          ]),
         ]);
       } else {
         // Same "white card with a titled header" look sba-panel gives Metrics/Beans/etc,

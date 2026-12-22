@@ -98,6 +98,31 @@
     return (error && error.message) || String(error);
   }
 
+  // An error box styled like SBA's sba-alert (see argus-alert.css), as plain DOM.
+  function alertElement(title, message) {
+    var alert = document.createElement('div');
+    alert.className = 'argus-alert argus-alert--error';
+    alert.setAttribute('role', 'alert');
+    var text = document.createElement('div');
+    text.className = 'argus-alert__text';
+    var titleElement = document.createElement('p');
+    titleElement.className = 'argus-alert__title';
+    titleElement.textContent = title;
+    text.appendChild(titleElement);
+    if (message) {
+      var messageElement = document.createElement('p');
+      messageElement.className = 'argus-alert__message';
+      messageElement.textContent = message;
+      text.appendChild(messageElement);
+    }
+    alert.appendChild(text);
+    return alert;
+  }
+
+  function failureTitle(key) {
+    return 'Failed to collect the ' + typeOf(key).label.toLowerCase();
+  }
+
   function cookie(name) {
     var match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
     return match ? decodeURIComponent(match[1]) : null;
@@ -203,13 +228,7 @@
     container.className = 'argus-diag';
 
     if (data.failure) {
-      var message = document.createElement('div');
-      message.className = 'message is-danger';
-      var body = document.createElement('div');
-      body.className = 'message-body';
-      body.textContent = 'Failed to collect the ' + typeOf(key).label.toLowerCase() + ': ' + data.failure;
-      message.appendChild(body);
-      container.appendChild(message);
+      container.appendChild(alertElement(failureTitle(key), data.failure));
       return container;
     }
 
@@ -304,7 +323,12 @@
 
         var status = null;
         if (vm.error) {
-          status = h('div', { class: 'message is-danger mb-4' }, [h('div', { class: 'message-body' }, vm.error)]);
+          status = h('div', { class: 'argus-alert argus-alert--error', role: 'alert' }, [
+            h('div', { class: 'argus-alert__text' }, [
+              h('p', { class: 'argus-alert__title' }, failureTitle(type.key)),
+              h('p', { class: 'argus-alert__message' }, vm.error),
+            ]),
+          ]);
         } else if (vm.busy) {
           status = h('div', { class: 'argus-empty' }, 'Collecting…');
         } else if (!vm.result) {
@@ -343,6 +367,8 @@
     collect: collect,
     lastResult: lastResult,
     renderResult: renderResult,
+    alertElement: alertElement,
+    failureTitle: failureTitle,
   };
 
   globalThis.SBA.use({

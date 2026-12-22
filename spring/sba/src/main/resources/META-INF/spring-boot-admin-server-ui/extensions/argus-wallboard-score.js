@@ -636,6 +636,27 @@
     return body;
   }
 
+  // An error/warning box styled like SBA's sba-alert (see argus-alert.css). severity: 'error' or 'warning'.
+  function alertElement(severity, title, message) {
+    var alert = document.createElement('div');
+    alert.className = 'argus-alert argus-alert--' + severity;
+    alert.setAttribute('role', 'alert');
+    var text = document.createElement('div');
+    text.className = 'argus-alert__text';
+    var titleElement = document.createElement('p');
+    titleElement.className = 'argus-alert__title';
+    titleElement.textContent = title;
+    text.appendChild(titleElement);
+    if (message) {
+      var messageElement = document.createElement('p');
+      messageElement.className = 'argus-alert__message';
+      messageElement.textContent = message;
+      text.appendChild(messageElement);
+    }
+    alert.appendChild(text);
+    return alert;
+  }
+
   // Shows the full health report (reportHtml) of an instance followed by its worst items
   // (reportSummaryHtml).
   function openReportDialog(instanceId) {
@@ -644,7 +665,7 @@
     var body = openDialog('Health Report' + (found ? ' - ' + found.application.name : ''), false);
 
     if (!instance || extractReportHtml(instance) === null) {
-      body.textContent = 'No health report available for this instance.';
+      body.appendChild(alertElement('warning', 'No health report available for this instance.'));
       return;
     }
     var section = document.createElement('section');
@@ -678,7 +699,7 @@
     var found = findInstance(instanceId);
     var body = openDialog(type.label + (found ? ' - ' + found.application.name : ''), true);
     if (!found || !diagnostics) {
-      body.textContent = 'Diagnostics are not available for this instance.';
+      body.appendChild(alertElement('warning', 'Diagnostics are not available for this instance.'));
       return;
     }
 
@@ -699,12 +720,7 @@
         status.replaceWith(diagnostics.renderResult(result, type.key, found.application.name));
       })
       .catch(function (message) {
-        status.className = 'message is-danger';
-        status.innerHTML = '';
-        var messageBody = document.createElement('div');
-        messageBody.className = 'message-body';
-        messageBody.textContent = 'Failed to collect the ' + type.label.toLowerCase() + ': ' + message;
-        status.appendChild(messageBody);
+        status.replaceWith(alertElement('error', 'Failed to collect the ' + type.label.toLowerCase(), message));
       });
   }
 

@@ -532,13 +532,16 @@
         var content = [];
         if (vm.errors.length > 0) {
           content.push(
-            h('div', { class: 'message is-danger mb-4' }, [
+            // Styled like SBA's sba-alert (see argus-alert.css).
+            h('div', { class: 'argus-alert argus-alert--error', role: 'alert', style: 'margin: 0 0 1rem;' }, [
               h(
                 'div',
-                { class: 'message-body' },
-                vm.errors.map(function (error) {
-                  return h('div', error);
-                }),
+                { class: 'argus-alert__text' },
+                [h('p', { class: 'argus-alert__title' }, vm.errors.length === 1 ? 'Request failed' : 'Requests failed')].concat(
+                  vm.errors.map(function (error) {
+                    return h('p', { class: 'argus-alert__message' }, error);
+                  }),
+                ),
               ),
             ]),
           );
