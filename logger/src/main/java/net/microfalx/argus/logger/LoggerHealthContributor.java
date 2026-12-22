@@ -16,7 +16,7 @@ import java.util.List;
 @Tag("logger")
 public class LoggerHealthContributor extends AbstractHealthContributor {
 
-    private static final Duration STARTUP_REPORT_DURATION = Duration.ofMinutes(60);
+    private static final Duration STARTUP_REPORT_DURATION = Duration.ofMinutes(5);
 
     private final static String GROUP = "Logger";
     private final static String WARNING_GROUP = "Warning";
