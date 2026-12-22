@@ -8,10 +8,7 @@ import net.microfalx.jvm.ServerMetrics;
 import net.microfalx.jvm.VirtualMachineMetrics;
 import net.microfalx.jvm.model.Server;
 import net.microfalx.jvm.model.VirtualMachine;
-import net.microfalx.lang.ClassUtils;
-import net.microfalx.lang.IdGenerator;
-import net.microfalx.lang.Initializable;
-import net.microfalx.lang.JvmUtils;
+import net.microfalx.lang.*;
 import net.microfalx.lang.annotation.SizeOf;
 import net.microfalx.metrics.Batch;
 import net.microfalx.metrics.Metrics;
@@ -19,6 +16,7 @@ import net.microfalx.metrics.SeriesStore;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import net.microfalx.registry.Data;
+import net.microfalx.registry.Node;
 import net.microfalx.registry.Registry;
 import net.microfalx.service.api.Service;
 import net.microfalx.store.api.Query;
@@ -41,8 +39,7 @@ import static net.microfalx.lang.ArgumentUtils.requireNonNull;
 import static net.microfalx.lang.ClassUtils.resolveProviderInstances;
 import static net.microfalx.lang.CollectionUtils.immutableCollection;
 import static net.microfalx.lang.CollectionUtils.immutableSet;
-import static net.microfalx.lang.StringUtils.NA_STRING;
-import static net.microfalx.lang.StringUtils.defaultIfNull;
+import static net.microfalx.lang.StringUtils.*;
 
 @Slf4j
 public class HealthServiceImpl extends AbstractService implements Service.Lifecycle, HealthService {
@@ -55,6 +52,14 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
      * How many consecutive health calculations must place a resource in a new area before an event is recorded.
      */
     static final int EVENT_CONFIRMATIONS = 2;
+    /**
+     * How often the health is collected (and the resources of this process are stored in the registry).
+     */
+    static final Duration COLLECTION_INTERVAL = ofSeconds(30);
+    /**
+     * Resources not updated for this long are removed from the registry: the process which stored them is gone.
+     */
+    static final Duration RESOURCE_RETENTION = COLLECTION_INTERVAL.multipliedBy(10);
 
     private volatile Collection<HealthContributor> contributors = Collections.emptyList();
     private final Collection<HealthContributor> registeredContributors = new CopyOnWriteArraySet<>();
@@ -69,6 +74,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     private final HealthConfiguration configuration = new HealthConfiguration();
     private volatile boolean memory = true;
     @SizeOf private volatile SeriesStore seriesStore;
+    private volatile String hostId;
     private volatile net.microfalx.argus.api.Service service;
 
     @SizeOf private volatile HealthSettings settings = new HealthSettings();
@@ -375,7 +381,8 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private void registerTasks() {
         getThreadPool().schedule(new MaintenanceTask(), Trigger.fixedDelay(ofMinutes(15)));
-        getThreadPool().schedule(new ScrapeTask(), Trigger.fixedDelay(ofSeconds(30)));
+        getThreadPool().schedule(new ScrapeTask(), Trigger.fixedDelay(COLLECTION_INTERVAL));
+        getThreadPool().schedule(new ResourceCleanupTask(), Trigger.fixedDelay(COLLECTION_INTERVAL.multipliedBy(2)));
         getThreadPool().schedule(new ServiceStatisticsWorker(), Trigger.fixedDelay(ofSeconds(60)));
         getThreadPool().schedule(new IssuesTask(), Trigger.fixedDelay(ofMinutes(5)));
         getThreadPool().schedule(this::updateMetrics, Trigger.fixedDelay(ofSeconds(10)));
@@ -582,6 +589,47 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         registry.set(getRegistryPath(serverResource), serverResource);
     }
 
+    /**
+     * Removes the resources (of any process) which were not updated in the registry for {@link #RESOURCE_RETENTION}.
+     * <p>
+     * Every process stores its own resources on each health collection and nothing removes them when a process
+     * goes away, so without this the registry (and the "resource" endpoint) would keep reporting dead processes.
+     * Several processes may run this at the same time against a shared registry; a resource already removed by
+     * another one is ignored.
+     *
+     * @param now the current time
+     * @return the number of resources removed
+     */
+    int cleanupResources(LocalDateTime now) {
+        requireNonNull(now);
+        Registry registry = Registry.get();
+        LocalDateTime threshold = now.minus(RESOURCE_RETENTION);
+        int removed = 0;
+        for (Resource.Type type : Resource.Type.values()) {
+            Collection<String> stalePaths = new ArrayList<>();
+            try {
+                for (Data data : registry.list(getRegistryPath(type))) {
+                    Node node = data.getNode();
+                    LocalDateTime updatedAt = node.getUpdatedAt();
+                    if (updatedAt != null && updatedAt.isBefore(threshold)) stalePaths.add(node.getPath());
+                }
+            } catch (Exception e) {
+                LOGGER.atWarn().setCause(e).log("Failed to list resources of type {}", type);
+                continue;
+            }
+            for (String path : stalePaths) {
+                try {
+                    registry.getStorage().remove(path);
+                    removed++;
+                    LOGGER.info("Removed stale resource '{}', not updated for more than {}", path, RESOURCE_RETENTION);
+                } catch (Exception e) {
+                    LOGGER.atDebug().setCause(e).log("Failed to remove stale resource '{}'", path);
+                }
+            }
+        }
+        return removed;
+    }
+
     private void startScraping() {
         VirtualMachineMetrics virtualMachineMetrics = VirtualMachineMetrics.get();
         if (virtualMachineMetrics.isStarted()) virtualMachineMetrics.stop();
@@ -637,6 +685,17 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         return defaultIfNull(System.getenv().get("ARGUS_HOSTNAME"), JvmUtils.getLocalHost().getHostName());
     }
 
+    private String getHostHostname() {
+        return Server.get().getHostHostname();
+    }
+
+    private String getHostId() {
+        if (hostId == null) {
+            hostId = toIdentifier(getHostHostname());
+        }
+        return hostId;
+    }
+
     private synchronized Resource createServiceResource() {
         Health health = getHealth(Resource.Type.SERVICE);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVICE, getSlotId())
@@ -648,7 +707,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private synchronized Resource createServerResource() {
         Health health = getHealth(Resource.Type.SERVER);
-        Resource resource = (Resource) Resource.create(Resource.Type.SERVER, getHostname())
+        Resource resource = (Resource) Resource.create(Resource.Type.SERVER, getHostId())
                 .withGroup(getClusterName()).withHealth(health)
                 .withData(Server.get())
                 .withName(getHostname());
@@ -657,21 +716,21 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private synchronized Resource createDatabaseResource() {
         Health health = getHealth(Resource.Type.DATABASE);
-        Resource resource = (Resource) Resource.create(Resource.Type.DATABASE, getHostname())
+        Resource resource = (Resource) Resource.create(Resource.Type.DATABASE, getHostId())
                 .withHealth(health);
         return resource.withHealth(health);
     }
 
     private synchronized Resource createCacheResource() {
         Health health = getHealth(Resource.Type.CACHE);
-        Resource resource = (Resource) Resource.create(Resource.Type.CACHE, getHostname())
+        Resource resource = (Resource) Resource.create(Resource.Type.CACHE, getHostId())
                 .withHealth(health);
         return resource.withHealth(health);
     }
 
     private synchronized Resource createBrokerResource() {
         Health health = getHealth(Resource.Type.BROKER);
-        Resource resource = (Resource) Resource.create(Resource.Type.BROKER, getHostname())
+        Resource resource = (Resource) Resource.create(Resource.Type.BROKER, getHostId())
                 .withHealth(health);
         return resource.withHealth(health);
     }
@@ -710,6 +769,14 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         @Override
         public void run() {
             update();
+        }
+    }
+
+    private class ResourceCleanupTask implements Runnable {
+
+        @Override
+        public void run() {
+            METRICS.time("Cleanup Resources", t -> cleanupResources(LocalDateTime.now()));
         }
     }
 

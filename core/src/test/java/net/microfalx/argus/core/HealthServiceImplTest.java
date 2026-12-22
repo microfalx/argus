@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -55,7 +56,7 @@ class HealthServiceImplTest {
 
     @Test
     void checkRegisteredTasks() {
-        verify(threadPool, times(3)).schedule(any(Runnable.class), any(Trigger.class));
+        verify(threadPool, times(6)).schedule(any(Runnable.class), any(Trigger.class));
     }
 
     @Test
@@ -165,6 +166,24 @@ class HealthServiceImplTest {
                 .contains("Eden:").contains("Metaspace:")
                 .contains("GC")
                 .contains("Other");
+    }
+
+    @Test
+    void cleanupResourcesKeepsFreshResources() {
+        update();
+        assertEquals(0, healthService.cleanupResources(LocalDateTime.now()));
+        assertEquals(2, healthService.getResources().size());
+    }
+
+    @Test
+    void cleanupResourcesRemovesStaleResources() {
+        update();
+        LocalDateTime later = LocalDateTime.now().plus(HealthServiceImpl.RESOURCE_RETENTION).plusMinutes(1);
+        assertEquals(2, healthService.cleanupResources(later));
+        assertEquals(0, healthService.getResources().size());
+        // the next collection stores the resources of this process again
+        update();
+        assertEquals(2, healthService.getResources().size());
     }
 
     @Test
