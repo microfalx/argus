@@ -1,5 +1,8 @@
 package net.microfalx.argus.spring.sba;
 
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -8,6 +11,9 @@ import java.time.Duration;
  * Settings of the collector which brings the Argus health events of the monitored instances into the SBA Journal.
  */
 @ConfigurationProperties(prefix = HealthEventsProperties.PREFIX)
+@Getter
+@Setter
+@ToString
 public class HealthEventsProperties {
 
     public static final String PREFIX = "argus.sba.health-events";
@@ -33,47 +39,13 @@ public class HealthEventsProperties {
     private Duration history = Duration.ofDays(7);
 
     /**
+     * How long to wait before an instance is considered offline (and its health events are no longer collected).
+     */
+    private Duration offlineThreshold = Duration.ofMinutes(5);
+
+    /**
      * The maximum number of (most recent) health events kept for each instance.
      */
     private int maxEvents = 100;
 
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public Duration getInterval() {
-        return interval;
-    }
-
-    public void setInterval(Duration interval) {
-        this.interval = interval;
-    }
-
-    public Duration getTimeout() {
-        return timeout;
-    }
-
-    public void setTimeout(Duration timeout) {
-        this.timeout = timeout;
-    }
-
-    public Duration getHistory() {
-        return history;
-    }
-
-    public void setHistory(Duration history) {
-        this.history = history;
-    }
-
-    public int getMaxEvents() {
-        return maxEvents;
-    }
-
-    public void setMaxEvents(int maxEvents) {
-        this.maxEvents = maxEvents;
-    }
 }
