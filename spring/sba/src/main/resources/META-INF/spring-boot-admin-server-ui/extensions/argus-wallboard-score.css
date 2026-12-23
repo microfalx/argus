@@ -1,28 +1,25 @@
-:root {
-  --color-green-400: #5cb85c;
-  --color-yellow-500: #f0ad4e;
-  --color-red-400: #d9534f;
-}
-
 .argus-health-pill {
   display: inline-block;
   padding: 0.05em 0.65em;
-  border-radius: 999px;
+  border-radius: 0.5rem;
   font-weight: 600;
   color: #1a1a1a;
 }
 
+/* Same colors as SBA's instance status badge (UP / RESTRICTED / DOWN). */
 .argus-health-pill.argus-health-green {
-  background-color: var(--color-green-400);
+  background-color: var(--color-green-200, #b9f8cf);
+  color: var(--color-green-700, #008138);
 }
 
 .argus-health-pill.argus-health-yellow {
-  background-color: var(--color-yellow-500);
+  background-color: var(--color-yellow-200, #fff085);
+  color: var(--color-yellow-700, #a36100);
 }
 
 .argus-health-pill.argus-health-red {
-  background-color: var(--color-red-400);
-  color: #fff;
+  background-color: var(--color-red-200, #ffcaca);
+  color: var(--color-red-700, #bf000f);
 }
 
 /* Applications list: the pill opens the instance's Health Report tab. */
@@ -32,8 +29,8 @@
 
 .argus-health-pill--link:hover,
 .argus-health-pill--link:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
+  outline: 1px solid currentColor;
+  outline-offset: 0;
   text-decoration: underline;
 }
 
@@ -48,7 +45,7 @@
   align-self: flex-start;
   margin-left: -0.2em;
   padding: 0 0.45em;
-  border-radius: 999px;
+  border-radius: 0.5rem;
   background-color: #e5e7eb;
   color: #374151;
   font-size: 0.7em;
@@ -208,17 +205,19 @@
   display: inline-block;
   min-width: 1.6em;
   padding: 0.05em 0.55em;
-  border-radius: 999px;
+  border-radius: 0.5rem;
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.argus-pending-pill.argus-pending-critical { background-color: var(--color-red-400); color: #fff; }
-.argus-pending-pill.argus-pending-high     { background-color: #f97316; color: #fff; }
-.argus-pending-pill.argus-pending-medium   { background-color: var(--color-yellow-500); color: #1a1a1a; }
-.argus-pending-pill.argus-pending-low      { background-color: #93c5fd; color: #1a1a1a; }
-.argus-pending-pill.argus-pending-notice   { background-color: #e5e7eb; color: #1a1a1a; }
+/* Same colors as the Health pill (SBA's status badges): critical/high are a problem (red), medium/low an
+   issue (yellow); notice is neutral. */
+.argus-pending-pill.argus-pending-critical,
+.argus-pending-pill.argus-pending-high     { background-color: var(--color-red-200, #ffcaca); color: var(--color-red-700, #bf000f); }
+.argus-pending-pill.argus-pending-medium,
+.argus-pending-pill.argus-pending-low      { background-color: var(--color-yellow-200, #fff085); color: var(--color-yellow-700, #a36100); }
+.argus-pending-pill.argus-pending-notice   { background-color: var(--color-gray-200, #e5e7eb); color: var(--color-gray-700, #364153); }
 
 .argus-pending-pill--link {
   cursor: pointer;
@@ -226,8 +225,8 @@
 
 .argus-pending-pill--link:hover,
 .argus-pending-pill--link:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
+  outline: 1px solid currentColor;
+  outline-offset: 0;
   text-decoration: underline;
 }
 
@@ -392,13 +391,13 @@
 }
 
 .argus-score-filter__option--impacted .argus-score-filter__count--some {
-  background-color: var(--color-yellow-500);
-  color: #1a1a1a;
+  background-color: var(--color-yellow-200, #fff085);
+  color: var(--color-yellow-700, #a36100);
 }
 
 .argus-score-filter__option--faulty .argus-score-filter__count--some {
-  background-color: var(--color-red-400);
-  color: #fff;
+  background-color: var(--color-red-200, #ffcaca);
+  color: var(--color-red-700, #bf000f);
 }
 
 /* Services and instances outside the selected score range. */

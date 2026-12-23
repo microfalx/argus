@@ -15,15 +15,17 @@
   overflow: hidden;
 }
 
+/* Same colors as SBA's status badges (UP / RESTRICTED / DOWN), in the solid shade SBA uses for fills (the
+   wallboard hexagons): the badges' pale backgrounds would not show on a 4px bar, their text colors look dark. */
 .argus-usage__bar {
   height: 100%;
-  background: var(--color-green-400, #5cb85c);
+  background: var(--color-green-400, #05df72);
 }
 
 .argus-usage--medium .argus-usage__bar {
-  background: var(--color-yellow-500, #f0ad4e);
+  background: var(--color-yellow-400, #fac800);
 }
 
 .argus-usage--high .argus-usage__bar {
-  background: var(--color-red-400, #d9534f);
+  background: var(--color-red-400, #ff6568);
 }

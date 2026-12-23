@@ -54,7 +54,7 @@
   }
 
   function scoreClass(score) {
-    if (score > THRESHOLD_WARNING) return 'argus-health-green';
+    if (score >= THRESHOLD_WARNING) return 'argus-health-green';
     if (score >= THRESHOLD_ERROR) return 'argus-health-yellow';
     return 'argus-health-red';
   }

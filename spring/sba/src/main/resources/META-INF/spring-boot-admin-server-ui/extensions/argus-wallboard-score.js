@@ -536,7 +536,7 @@
   // Score range of a value, shared by the pill colors and the Applications list score filter so a
   // yellow pill is always "impacted" and a red one always "faulty".
   function scoreLevel(score) {
-    if (score > THRESHOLD_WARNING) return 'healthy';
+    if (score >= THRESHOLD_WARNING) return 'healthy';
     if (score >= THRESHOLD_ERROR) return 'impacted';
     return 'faulty';
   }
