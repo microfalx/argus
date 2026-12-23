@@ -1,6 +1,7 @@
 package net.microfalx.argus.spring.sba;
 
 import de.codecentric.boot.admin.server.domain.entities.Instance;
+import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.services.InstanceRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,12 +30,12 @@ public class OfflineInstanceReaper {
                 .filter(instance -> instance.getStatusInfo().isOffline())
                 .filter(instance -> instance.getStatusTimestamp().isBefore(cutoff))
                 .flatMap(this::unregister)
-                .subscribe();
+                .subscribe(null, e -> LOGGER.warn("Failed to purge offline instances", e));
     }
 
-    private Mono<Instance> unregister(Instance instance) {
+    private Mono<InstanceId> unregister(Instance instance) {
         LOGGER.info("Unregistering instance {} which has been offline since {}", instance.getId(), instance.getStatusTimestamp());
-        instanceRegistry.deregister(instance.getId());
-        return Mono.just(instance);
+        // deregister() is lazy: the returned Mono must be part of the subscribed chain, or nothing happens
+        return instanceRegistry.deregister(instance.getId());
     }
 }
