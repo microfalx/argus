@@ -114,7 +114,7 @@
 }
 
 .argus-logs-row + .argus-logs-row > * {
-  border-top: 1px solid #d1d5db;
+  border-top: 1px solid #e3e5e9;
   padding-top: 0.1rem;
 }
 
@@ -122,36 +122,49 @@
   padding-bottom: 0.1rem;
 }
 
-/* Per-instance row: JVM "Eden: used / max  Tenured: used / max" with a usage bar below each value, first
-   after the instance info so a low score can be told apart from memory pressure. The bar reuses the
-   argus-usage styles of the Servers view (argus-servers.css); here it is a span, so it is made a block. */
+/* Per-instance row: JVM "Eden: used / max" over "Tenured: used / max", stacked and separated like the logs
+   badge, with a thin usage bar right below each value; first after the instance info so a low score can be
+   told apart from memory pressure. The bar reuses the argus-usage styles of the Servers view
+   (argus-servers.css); here it is a span, so it is made a block. */
 .argus-memory-badge {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.4em;
   margin-left: 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 400;
+  line-height: 1.2;
   white-space: nowrap;
   vertical-align: middle;
 }
 
+.argus-memory-row {
+  display: contents;
+}
+
 .argus-memory-label {
   opacity: 0.7;
+  padding-right: 0.4em;
 }
 
 .argus-memory-value {
-  display: inline-block;
+  display: block;
   font-variant-numeric: tabular-nums;
 }
 
-.argus-memory-value + .argus-memory-label {
-  margin-left: 0.5em;
+.argus-memory-row + .argus-memory-row > * {
+  border-top: 1px solid #e3e5e9;
+  padding-top: 0.1rem;
+}
+
+.argus-memory-row:first-child > * {
+  padding-bottom: 0.1rem;
 }
 
 .argus-memory-value .argus-usage {
   display: block;
-  margin-top: 0.125rem;
+  height: 3px;
+  margin-top: 1px;
   min-width: 0;
 }
 
@@ -179,8 +192,48 @@
   vertical-align: middle;
 }
 
+/* Each type is a row; on the service title its cells simply join the flex line. */
+.argus-pending-row {
+  display: contents;
+}
+
+/* Instance rows: "Issues: n" over "Alerts: m", stacked and separated like the logs badge, with
+   slimmer pills so the two rows fit the row height. The service title stays in line. */
 .argus-pending-badge--inline {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0;
   margin-left: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.argus-pending-badge--inline .argus-pending-label {
+  padding-right: 0.4em;
+}
+
+.argus-pending-badge--inline .argus-pending-row + .argus-pending-row > * {
+  border-top: 1px solid #e3e5e9;
+  padding-top: 0.1rem;
+}
+
+.argus-pending-badge--inline .argus-pending-row:first-child > * {
+  padding-bottom: 0.1rem;
+}
+
+/* On the service title the cell is just a wrapper around the pill. */
+.argus-pending-cell {
+  display: inline-flex;
+}
+
+.argus-pending-badge--inline .argus-pending-cell {
+  display: block;
+}
+
+.argus-pending-badge--inline .argus-pending-pill {
+  padding: 0 0.45em;
+  line-height: 1.25;
 }
 
 /* On the service title the first badge takes the flush-right spot... */
@@ -197,7 +250,7 @@
   opacity: 0.7;
 }
 
-.argus-pending-pill + .argus-pending-label {
+.argus-pending-badge--title .argus-pending-row + .argus-pending-row > .argus-pending-label {
   margin-left: 0.5em;
 }
 

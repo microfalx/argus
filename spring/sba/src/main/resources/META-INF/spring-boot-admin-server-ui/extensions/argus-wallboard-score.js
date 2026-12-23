@@ -364,10 +364,12 @@
   function appendMemoryPool(badge, label, pool) {
     if (!pool) return;
     var percent = Math.max(0, Math.min(100, (pool.used / pool.maximum) * 100));
+    var row = document.createElement('span');
+    row.className = 'argus-memory-row';
     var labelEl = document.createElement('span');
     labelEl.className = 'argus-memory-label';
     labelEl.textContent = label + ':';
-    badge.appendChild(labelEl);
+    row.appendChild(labelEl);
 
     var value = document.createElement('span');
     value.className = 'argus-memory-value';
@@ -384,7 +386,8 @@
     bar.style.width = percent.toFixed(1) + '%';
     usage.appendChild(bar);
     value.appendChild(usage);
-    badge.appendChild(value);
+    row.appendChild(value);
+    badge.appendChild(row);
   }
 
   // Eden/Tenured usage on an instance row, after its pending Issues/Alerts badge (if any) and before its logs
@@ -491,10 +494,13 @@
     PENDING_TYPES.forEach(function (type) {
       var pending = pendingByType[type.key];
       if (!pending) return;
+      // A row per type: stacked into a grid on instance rows, laid out in line on the service title.
+      var row = document.createElement('span');
+      row.className = 'argus-pending-row';
       var label = document.createElement('span');
       label.className = 'argus-pending-label';
       label.textContent = type.label + ':';
-      badge.appendChild(label);
+      row.appendChild(label);
 
       var pill = document.createElement('span');
       pill.className =
@@ -507,7 +513,12 @@
           showInstanceView(type.view, pending.instanceId);
         });
       }
-      badge.appendChild(pill);
+      // The cell carries the row separator of the stacked layout, so it never lands on the pill itself.
+      var cell = document.createElement('span');
+      cell.className = 'argus-pending-cell';
+      cell.appendChild(pill);
+      row.appendChild(cell);
+      badge.appendChild(row);
     });
     return badge;
   }
