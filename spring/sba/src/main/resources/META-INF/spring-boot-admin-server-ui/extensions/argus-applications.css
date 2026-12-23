@@ -1,0 +1,16 @@
+/* Applications view: the status hero ("All up" + "Last update: ...") stacks a 7rem icon above the text on
+   md+ screens (flex-row md:flex-col). Lay it out as a smaller icon on the left with the label and the
+   timestamp stacked on its right. The selector matches the hero's structure (icon followed by the text block)
+   rather than SBA's generated scope ids, which change between SBA builds. */
+div:has(> svg.icon + .text-center) {
+  flex-direction: row;
+}
+
+div:has(> svg.icon + .text-center) > svg.icon {
+  font-size: 3rem;
+  padding: 0 1rem 0 0;
+}
+
+div:has(> svg.icon + .text-center) > .text-center {
+  text-align: left;
+}
