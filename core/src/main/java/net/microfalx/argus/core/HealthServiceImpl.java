@@ -700,7 +700,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Health health = getHealth(Resource.Type.SERVICE);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVICE, getSlotId())
                 .withGroup(getService().getName()).withHealth(health)
-                .withData(VirtualMachine.get())
+                .withData(VirtualMachine.get(true))
                 .withName(getService().getName() + " " + service.getSlotId());
         return resource.withHealth(health);
     }

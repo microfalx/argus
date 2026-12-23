@@ -4,6 +4,7 @@ import net.microfalx.argus.api.HealthService;
 import net.microfalx.argus.api.Resource;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
+import org.springframework.boot.actuate.endpoint.annotation.Selector;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -39,6 +40,21 @@ public class ResourceEndpoint {
             }
         }
         return resources;
+    }
+
+    /**
+     * Returns the resource of the given type which describes this process (its own service, the server it runs
+     * on, ...), unlike {@link #getResources()} which answers the resources reported by all processes.
+     *
+     * @param type the resource type, case-insensitive
+     * @return the resource, null if the health service is not available
+     */
+    @ReadOperation
+    public ResourceMetadata getResource(@Selector String type) {
+        Resource.Type resourceType = parseType(type);
+        HealthService healthService = resolveHealthService();
+        if (healthService == null) return null;
+        return ResourceMetadata.of(healthService.getResource(resourceType));
     }
 
     private HealthService resolveHealthService() {

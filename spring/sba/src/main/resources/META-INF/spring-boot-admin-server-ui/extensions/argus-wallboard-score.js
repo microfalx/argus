@@ -271,6 +271,152 @@
   // Set by install(): re-applies the badges on the next animation frame.
   var scheduleApply = function () {};
 
+  // JVM memory of each instance: its own SERVICE resource (argus-spring-actuator ResourceEndpoint, selector
+  // "service"), whose data is the VirtualMachine model with one entry per memory pool. Polled like the health
+  // (see refreshHealth) while the Applications list is shown; the list of all resources is not used since the
+  // registry behind it is shared, so it holds the JVMs of every process, not only the one asked.
+  var RESOURCE_ENDPOINT = 'resource';
+  var freshMemory = {};
+  var memoryInFlight = {};
+
+  function refreshMemory(applications) {
+    var now = Date.now();
+    applications.forEach(function (application) {
+      (application.instances || []).forEach(function (instance) {
+        var id = instance.id;
+        if (memoryInFlight[id]) return;
+        if (freshMemory[id] && now - freshMemory[id].at < HEALTH_REFRESH_MS) return;
+        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
+        if (!instanceHasEndpoint(instance, RESOURCE_ENDPOINT)) return;
+        memoryInFlight[id] = true;
+        fetch(new URL('instances/' + encodeURIComponent(id) + '/actuator/' + RESOURCE_ENDPOINT + '/service', document.baseURI), {
+          headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
+        })
+          .then(function (response) {
+            return response.ok ? response.json() : null;
+          })
+          .then(function (resource) {
+            freshMemory[id] = { at: Date.now(), data: (resource && resource.data) || null };
+          })
+          .catch(function () {
+            freshMemory[id] = { at: Date.now(), data: null };
+          })
+          .finally(function () {
+            delete memoryInFlight[id];
+            scheduleApply();
+          });
+      });
+    });
+  }
+
+  function isNumber(value) {
+    return typeof value === 'number' && isFinite(value);
+  }
+
+  // The pool of the given type (MemoryPool.Type name); "maximum" already falls back to the committed size
+  // when the pool has no maximum (e.g. G1 Eden).
+  function memoryPool(data, type) {
+    var pools = (data && Array.isArray(data.memoryPools) && data.memoryPools) || [];
+    for (var i = 0; i < pools.length; i++) {
+      var pool = pools[i];
+      if (!pool || pool.type !== type) continue;
+      var maximum = isNumber(pool.maximum) && pool.maximum > 0 ? pool.maximum : pool.committed;
+      if (!isNumber(pool.used) || !isNumber(maximum) || maximum <= 0) return null;
+      return { used: pool.used, maximum: maximum, committed: pool.committed };
+    }
+    return null;
+  }
+
+  var MEMORY_POOLS = [
+    { type: 'EDEN', label: 'Eden' },
+    { type: 'TENURED', label: 'Tenured' },
+  ];
+
+  // Eden/Tenured usage of an instance; null while unknown (not polled yet, endpoint missing, stale).
+  function extractMemory(instance) {
+    var fresh = instance && freshMemory[instance.id];
+    if (!fresh || !fresh.data || Date.now() - fresh.at > 3 * HEALTH_REFRESH_MS) return null;
+    var memory = {};
+    var found = false;
+    MEMORY_POOLS.forEach(function (definition) {
+      var pool = memoryPool(fresh.data, definition.type);
+      memory[definition.type] = pool;
+      if (pool) found = true;
+    });
+    return found ? memory : null;
+  }
+
+  var BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+
+  // Same format as the Servers view (argus-servers.js).
+  function formatBytes(bytes) {
+    if (!isNumber(bytes) || bytes < 0) return '-';
+    var index = 0;
+    var value = bytes;
+    while (value >= 1024 && index < BYTE_UNITS.length - 1) {
+      value /= 1024;
+      index++;
+    }
+    return (index === 0 || value >= 100 ? value.toFixed(0) : value.toFixed(1)) + ' ' + BYTE_UNITS[index];
+  }
+
+  // "Eden: used / max" over a usage bar, styled like the Servers view (argus-usage in argus-servers.css).
+  function appendMemoryPool(badge, label, pool) {
+    if (!pool) return;
+    var percent = Math.max(0, Math.min(100, (pool.used / pool.maximum) * 100));
+    var labelEl = document.createElement('span');
+    labelEl.className = 'argus-memory-label';
+    labelEl.textContent = label + ':';
+    badge.appendChild(labelEl);
+
+    var value = document.createElement('span');
+    value.className = 'argus-memory-value';
+    var title = [label + ': ' + percent.toFixed(1) + '% used', 'Used: ' + formatBytes(pool.used), 'Maximum: ' + formatBytes(pool.maximum)];
+    if (isNumber(pool.committed)) title.push('Committed: ' + formatBytes(pool.committed));
+    value.title = title.join('\n');
+    var text = document.createElement('span');
+    text.textContent = formatBytes(pool.used) + ' / ' + formatBytes(pool.maximum);
+    value.appendChild(text);
+    var usage = document.createElement('span');
+    usage.className = 'argus-usage' + (percent >= 90 ? ' argus-usage--high' : percent >= 75 ? ' argus-usage--medium' : '');
+    var bar = document.createElement('span');
+    bar.className = 'argus-usage__bar';
+    bar.style.width = percent.toFixed(1) + '%';
+    usage.appendChild(bar);
+    value.appendChild(usage);
+    badge.appendChild(value);
+  }
+
+  // Eden/Tenured usage on an instance row, after its pending Issues/Alerts badge (if any) and before its logs
+  // and Health badges.
+  function upsertMemoryBadge(info, memory) {
+    var existing = info.parentNode.querySelector(':scope > .argus-memory-badge');
+    if (!memory) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    var sig = MEMORY_POOLS.map(function (definition) {
+      var pool = memory[definition.type];
+      return pool ? pool.used + '/' + pool.maximum + '/' + pool.committed : '';
+    }).join('|');
+    if (existing && existing.dataset.sig === sig) return;
+
+    var badge = document.createElement('p');
+    badge.className = 'argus-memory-badge is-muted';
+    badge.dataset.sig = sig;
+    MEMORY_POOLS.forEach(function (definition) {
+      appendMemoryPool(badge, definition.label, memory[definition.type]);
+    });
+
+    if (existing) {
+      existing.replaceWith(badge);
+    } else {
+      var pendingBadge = info.parentNode.querySelector(':scope > .argus-pending-badge');
+      (pendingBadge || info).insertAdjacentElement('afterend', badge);
+    }
+  }
+
   // Count/severity of one type for one instance; null when absent or zero.
   function extractPending(instance, type) {
     var details = healthComponents(instance);
@@ -464,20 +610,23 @@
 
   function appendLogCount(badge, label, html, windows) {
     if (html === null) return;
+    var row = document.createElement('span');
+    row.className = 'argus-logs-row';
     var labelEl = document.createElement('span');
     labelEl.className = 'argus-logs-label';
     labelEl.textContent = label + ':';
-    badge.appendChild(labelEl);
+    row.appendChild(labelEl);
     var value = document.createElement('span');
     value.className = 'argus-logs-value';
     value.title = label + ' logged, in order: ' + windows;
     // Rendered by the monitored application, same as the health reportHtml.
     value.innerHTML = html;
-    badge.appendChild(value);
+    row.appendChild(value);
+    badge.appendChild(row);
   }
 
-  // "Warnings: a/b/c/d  Errors: a/b/c/d" on an instance row, placed after its pending
-  // Issues/Alerts badge (if any) and before its Health badge.
+  // "Warnings: a/b/c/d" over "Errors: a/b/c/d" on an instance row, placed after its memory and pending
+  // Issues/Alerts badges (if any) and before its Health badge.
   function upsertLogsBadge(info, logs) {
     var existing = info.parentNode.querySelector(':scope > .argus-logs-badge');
     if (!logs) {
@@ -497,8 +646,10 @@
     if (existing) {
       existing.replaceWith(badge);
     } else {
-      var pendingBadge = info.parentNode.querySelector(':scope > .argus-pending-badge');
-      (pendingBadge || info).insertAdjacentElement('afterend', badge);
+      var previous =
+        info.parentNode.querySelector(':scope > .argus-memory-badge') ||
+        info.parentNode.querySelector(':scope > .argus-pending-badge');
+      (previous || info).insertAdjacentElement('afterend', badge);
     }
   }
 
@@ -989,6 +1140,7 @@
     });
 
     refreshHealth(applications);
+    refreshMemory(applications);
     var statsByName = collectStats(applications);
     var statsByInstanceId = {};
     var hasReportByInstanceId = {};
@@ -1057,7 +1209,7 @@
       if (!info) return;
       shortenInstanceUrl(info);
 
-      // Order after the instance info: pending Issues/Alerts badge, logs badge, then Health badge.
+      // Order after the instance info: pending Issues/Alerts badge, memory badge, logs badge, then Health badge.
       upsertPendingBadge(
         info.parentNode.querySelector(':scope > .argus-pending-badge'),
         pendingByInstanceId[instanceId] || {},
@@ -1067,6 +1219,8 @@
         },
       );
 
+      upsertMemoryBadge(info, extractMemory(instance));
+
       upsertLogsBadge(info, logsByInstanceId[instanceId] || null);
 
       var stats = statsByInstanceId[instanceId] || null;
@@ -1075,6 +1229,7 @@
       upsertBadge(existing, stats, 'inline', function (badge) {
         var previous =
           info.parentNode.querySelector(':scope > .argus-logs-badge') ||
+          info.parentNode.querySelector(':scope > .argus-memory-badge') ||
           info.parentNode.querySelector(':scope > .argus-pending-badge');
         (previous || info).insertAdjacentElement('afterend', badge);
       });

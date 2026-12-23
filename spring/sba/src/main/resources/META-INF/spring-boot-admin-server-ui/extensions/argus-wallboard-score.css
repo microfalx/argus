@@ -88,9 +88,47 @@
   margin-left: 0.75rem;
 }
 
-/* Per-instance row: "Warnings: a/b/c/d  Errors: a/b/c/d" log counts, before the Health badge.
-   The counts keep the colors from the logger reportHtml (one per window). */
+/* Per-instance row: "Warnings: a/b/c/d" over "Errors: a/b/c/d" log counts, separated by a thin gray line,
+   before the Health badge. The counts keep the colors from the logger reportHtml (one per window). */
 .argus-logs-badge {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  margin-left: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Each row lends its two cells to the badge grid, so the labels and the counts line up in columns. */
+.argus-logs-row {
+  display: contents;
+}
+
+.argus-logs-label {
+  opacity: 0.7;
+  padding-right: 0.4em;
+}
+
+.argus-logs-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.argus-logs-row + .argus-logs-row > * {
+  border-top: 1px solid #d1d5db;
+  padding-top: 0.1rem;
+}
+
+.argus-logs-row:first-child > * {
+  padding-bottom: 0.1rem;
+}
+
+/* Per-instance row: JVM "Eden: used / max  Tenured: used / max" with a usage bar below each value, first
+   after the instance info so a low score can be told apart from memory pressure. The bar reuses the
+   argus-usage styles of the Servers view (argus-servers.css); here it is a span, so it is made a block. */
+.argus-memory-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
@@ -101,16 +139,27 @@
   vertical-align: middle;
 }
 
-.argus-logs-label {
+.argus-memory-label {
   opacity: 0.7;
 }
 
-.argus-logs-value {
+.argus-memory-value {
+  display: inline-block;
   font-variant-numeric: tabular-nums;
 }
 
-.argus-logs-value + .argus-logs-label {
+.argus-memory-value + .argus-memory-label {
   margin-left: 0.5em;
+}
+
+.argus-memory-value .argus-usage {
+  display: block;
+  margin-top: 0.125rem;
+  min-width: 0;
+}
+
+.argus-memory-value .argus-usage__bar {
+  display: block;
 }
 
 /* Service title row: pushed flush right within the title button, before the

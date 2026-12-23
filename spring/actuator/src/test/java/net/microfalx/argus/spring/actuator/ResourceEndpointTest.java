@@ -31,10 +31,24 @@ class ResourceEndpointTest {
 
         Map<String, Collection<ResourceMetadata>> allResources = endpoint.getResources();
 
-        assertThat(allResources).containsKey("service");
-        assertThat(allResources.get("service")).hasSize(1);
-        assertThat(allResources.get("service").iterator().next().getHealth()).isNotNull();
-        assertThat(endpoint.getResources().get("service")).hasSize(1);
+        assertThat(allResources).containsKey("SERVICE");
+        assertThat(allResources.get("SERVICE")).hasSize(1);
+        assertThat(allResources.get("SERVICE").iterator().next().getHealth()).isNotNull();
+        assertThat(endpoint.getResources().get("SERVICE")).hasSize(1);
+    }
+
+    @Test
+    void ownResourceIsReturnedByType() {
+        Resource resource = Resource.create(Resource.Type.SERVICE, "svc-1").withData("vm");
+        HealthService healthService = mock(HealthService.class);
+        when(healthService.getResource(Resource.Type.SERVICE)).thenReturn(resource);
+
+        ResourceEndpoint endpoint = new ResourceEndpoint(() -> healthService);
+
+        ResourceMetadata metadata = endpoint.getResource("service");
+        assertThat(metadata.getType()).isEqualTo(Resource.Type.SERVICE);
+        assertThat(metadata.getData()).isEqualTo("vm");
+        assertThat(new ResourceEndpoint(() -> null).getResource("service")).isNull();
     }
 
     @Test
@@ -42,7 +56,7 @@ class ResourceEndpointTest {
         ResourceEndpoint endpoint = new ResourceEndpoint(() -> null);
 
         assertThat(endpoint.getResources()).isEmpty();
-        assertThat(endpoint.getResources().get("service")).isEmpty();
+        assertThat(endpoint.getResources()).doesNotContainKey("SERVICE");
     }
 }
 
