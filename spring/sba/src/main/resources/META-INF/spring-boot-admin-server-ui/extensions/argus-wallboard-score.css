@@ -212,7 +212,8 @@
 }
 
 /* Same colors as the Health pill (SBA's status badges): critical/high are a problem (red), medium/low an
-   issue (yellow); notice is neutral. */
+   issue (yellow); notice is neutral; nothing pending is healthy (green). */
+.argus-pending-pill.argus-pending-none     { background-color: var(--color-green-200, #b9f8cf); color: var(--color-green-700, #008138); }
 .argus-pending-pill.argus-pending-critical,
 .argus-pending-pill.argus-pending-high     { background-color: var(--color-red-200, #ffcaca); color: var(--color-red-700, #bf000f); }
 .argus-pending-pill.argus-pending-medium,

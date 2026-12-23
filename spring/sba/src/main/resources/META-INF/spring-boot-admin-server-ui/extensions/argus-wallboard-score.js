@@ -416,12 +416,17 @@
     }
   }
 
-  // Count/severity of one type for one instance; null when absent or zero.
+  // Count/severity of one type for one instance; null when the instance does not report it (offline,
+  // or no such indicator), a zero count when everything is acknowledged.
   function extractPending(instance, type) {
     var details = healthComponents(instance);
     var indicator = details && details[type.key] && details[type.key].details;
     var count = indicator && indicator.count;
-    if (typeof count !== 'number' || count <= 0) return null;
+    if (typeof count !== 'number') return null;
+    var instanceId = instanceHasEndpoint(instance, type.key) ? instance.id : null;
+    if (count <= 0) {
+      return { count: 0, severity: null, tooltip: 'Nothing pending', instanceId: instanceId };
+    }
     var items = Array.isArray(indicator.items) ? indicator.items : [];
     var lines = items.slice(0, MAX_TOOLTIP_ITEMS).map(function (item) {
       return '• ' + (item.severity ? '[' + item.severity + '] ' : '') + (type.itemText(item) || '-');
@@ -431,7 +436,7 @@
       count: count,
       severity: typeof indicator.severity === 'string' ? indicator.severity : null,
       tooltip: lines.join('\n'),
-      instanceId: instanceHasEndpoint(instance, type.key) ? instance.id : null,
+      instanceId: instanceId,
     };
   }
 
@@ -442,9 +447,14 @@
     var worst = null;
     var worstInstance = null;
     var lines = [];
+    var empty = null;
     instances.forEach(function (instance) {
       var pending = extractPending(instance, type);
       if (!pending) return;
+      if (pending.count === 0) {
+        if (empty === null || (!empty.instanceId && pending.instanceId)) empty = pending;
+        return;
+      }
       total += pending.count;
       lines.push(instanceName(instance) + ': ' + pending.count);
       var better =
@@ -456,7 +466,7 @@
         worstInstance = instance;
       }
     });
-    if (worst === null) return null;
+    if (worst === null) return empty;
     if (lines.length === 1) {
       return worst;
     }
@@ -487,7 +497,8 @@
       badge.appendChild(label);
 
       var pill = document.createElement('span');
-      pill.className = 'argus-pending-pill ' + pendingSeverityClass(pending.severity);
+      pill.className =
+        'argus-pending-pill ' + (pending.count === 0 ? 'argus-pending-none' : pendingSeverityClass(pending.severity));
       pill.textContent = String(pending.count);
       pill.title = type.label + (pending.tooltip ? '\n' + pending.tooltip : '');
       if (pending.instanceId) {
@@ -501,7 +512,7 @@
     return badge;
   }
 
-  // "Issues: n  Alerts: m" (only the types with pending entries); removed when there are none.
+  // "Issues: n  Alerts: m" (every type the instance reports, zero included); removed when none is reported.
   function upsertPendingBadge(existing, pendingByType, variant, insertNew) {
     var present = PENDING_TYPES.some(function (type) {
       return !!pendingByType[type.key];
