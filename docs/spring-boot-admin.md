@@ -68,7 +68,7 @@ application and instance, with the instance linking to its own tab. Issues show 
 description and attributes. Alerts show their failure type, severity and message. Both show pending and total
 occurrences, when they were first and last detected, and when they were last acknowledged. **Ack**
 acknowledges one entry and **Acknowledge all** every entry listed. The tables refresh every 10 seconds, and the
-counts on the Applications list catch up on SBA's next status poll. Each instance has the same two tables, for
+counts on the Applications list follow right away. Each instance has the same two tables, for
 that instance only, as the **Issues** and **Alerts** tabs of its Health section.
 
 ![Spring Boot Admin – Issues across instances](images/sba-issues-view.png "The top-level Issues view: active issues of every instance, with Service and Instance columns, type, severity, module, issue description, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")

@@ -20,8 +20,9 @@
  *   GET  actuator/{issues|alerts}/{id}   one entry        POST actuator/{issues|alerts}/{id}   acknowledge one
  *
  * The "issues" and "alerts" health indicators carry the same information (summarized) in the health
- * details, which SBA polls anyway; after an acknowledgement the tab reloads its list right away, while
- * the health status (and the counts in the Applications list) catch up on SBA's next status poll.
+ * details, polled for every instance by argus-instance-data.js; the counts come from there. After an
+ * acknowledgement the tab reloads its list and the health of the instances involved is fetched again right
+ * away, so the counts (here and in the Applications list) follow at once.
  */
 (function () {
   'use strict';
@@ -152,16 +153,13 @@
    * Counts shown next to the "Issues"/"Alerts" labels, in the navbar (totals across all instances, as
    * the top-level views show them in their titles) and in an instance's "Health" side menu (that
    * instance's own, as its tabs show them). Taken from the "issues"/"alerts" health indicators (their
-   * "count" detail is the size of the same list the endpoints return), with one health request per
-   * instance every REFRESH_INTERVAL while any of these labels is shown. The views also publish their
-   * own row count on every reload, so a label matches the title next to it right away.
+   * "count" detail is the size of the same list the endpoints return), as polled by argus-instance-data.js,
+   * on each of its updates. The views also publish their own row count on every reload, so a label matches
+   * the title next to it right away.
    *
    * Shape: { issues, alerts, byInstance: { <instanceId>: { issues, alerts } } }, null while unknown.
    */
   var counts = null;
-  var countsTimer = null;
-  var countsUsers = 0;
-  var countsSequence = 0;
   var COUNT_KEYS = ['issues', 'alerts'];
 
   function getCounts() {
@@ -186,48 +184,43 @@
     }
   }
 
-  function refreshCounts() {
-    var sequence = ++countsSequence;
-    var requests = [];
+  // Recomputes the counts from the polled health. An instance without health data (not polled yet, or not
+  // answering) keeps its last known counts; one whose health lacks the indicator counts 0. OFFLINE and
+  // unregistered instances are left out.
+  function syncCounts() {
+    var data = globalThis.ArgusInstanceData;
+    if (!data) return;
+    var state = getCounts();
+    var current = {};
     applicationList().forEach(function (application) {
       (application.instances || []).forEach(function (instance) {
-        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
-        if (!instance.axios || !hasEndpoint(instance, 'health')) return;
-        requests.push(
-          instance.axios
-            .get('actuator/health', {
-              headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
-              // DOWN/OUT_OF_SERVICE answer with 503 but still carry the components.
-              validateStatus: function (status) {
-                return status === 200 || status === 503;
-              },
-            })
-            .then(function (response) {
-              return { id: instance.id, components: (response.data && response.data.components) || {} };
-            })
-            .catch(function () {
-              return { id: instance.id, components: null };
-            }),
-        );
+        if (data.isOffline(instance)) return;
+        current[instance.id] = true;
+        if (!data.health(instance)) return;
+        COUNT_KEYS.forEach(function (key) {
+          var count = data.pendingCount(instance, key);
+          setInstanceCount(instance.id, key, count === null ? 0 : count);
+        });
       });
     });
-    return Promise.all(requests).then(function (results) {
-      if (sequence !== countsSequence) return; // a newer refresh is under way
-      var state = getCounts();
-      COUNT_KEYS.forEach(function (key) {
-        var total = 0;
-        results.forEach(function (result) {
-          var indicator = result.components && result.components[key];
-          var count = indicator && indicator.details && indicator.details.count;
-          // An instance that did not answer keeps its last known count.
-          if (result.components) setInstanceCount(result.id, key, typeof count === 'number' ? count : 0);
-          var known = state.byInstance[result.id] && state.byInstance[result.id][key];
-          total += typeof known === 'number' ? known : 0;
-        });
-        state[key] = total;
+    Object.keys(state.byInstance).forEach(function (id) {
+      if (!current[id]) delete state.byInstance[id];
+    });
+    COUNT_KEYS.forEach(function (key) {
+      var total = 0;
+      var known = false;
+      Object.keys(state.byInstance).forEach(function (id) {
+        var count = state.byInstance[id][key];
+        if (typeof count !== 'number') return;
+        known = true;
+        total += count;
       });
+      // Unknown (kept) until some instance reported; 0 once there is no instance left at all.
+      if (known || Object.keys(current).length === 0) state[key] = total;
     });
   }
+
+  window.addEventListener('argus:instance-data', syncCounts);
 
   /*
    * Label with a superscript count pill (hidden only while the count is still unknown). In the navbar (perInstance false)
@@ -243,35 +236,9 @@
           var entry = instanceId && state.byInstance[instanceId];
           return entry ? entry[type.endpoint] : null;
         },
-        // Identity of the registered instances: refreshes as soon as they are known or change.
-        instancesKey: function () {
-          return applicationList()
-            .map(function (application) {
-              return (application.instances || [])
-                .map(function (instance) {
-                  return instance.id;
-                })
-                .join(',');
-            })
-            .join(';');
-        },
-      },
-      watch: {
-        instancesKey: function () {
-          refreshCounts();
-        },
       },
       mounted: function () {
-        if (countsUsers++ === 0) {
-          refreshCounts();
-          countsTimer = setInterval(refreshCounts, REFRESH_INTERVAL);
-        }
-      },
-      beforeUnmount: function () {
-        if (--countsUsers === 0) {
-          clearInterval(countsTimer);
-          countsTimer = null;
-        }
+        syncCounts(); // data received before this label was first shown
       },
       render: function () {
         var h = globalThis.Vue.h;
@@ -337,7 +304,7 @@
           var result = [];
           (this.applications || []).forEach(function (application) {
             (application.instances || []).forEach(function (instance) {
-              if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
+              if (globalThis.ArgusInstanceData.isOffline(instance)) return;
               if (!hasEndpoint(instance, type.endpoint)) return;
               result.push({ service: application.name, instance: instance });
             });
@@ -418,7 +385,11 @@
             }),
           )
             .then(function () {
-              if (!global) refreshCounts();
+              // Fetch the health of the instances involved again, so the counts follow right away.
+              instanceIds.forEach(function (instanceId) {
+                var instance = vm.instanceOf(instanceId);
+                if (instance) globalThis.ArgusInstanceData.refresh(instance);
+              });
               return vm.reload();
             })
             .finally(function () {

@@ -30,25 +30,18 @@
     'l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path><path stroke-linecap="round" stroke-linejoin="round" ' +
     'd="M3 12h4l1.5-2.5 2.5 5 2-3.5h8"></path></svg>';
 
+  // From the live health polled by argus-instance-data.js, not instance.statusInfo (only replaced when the
+  // overall status flips). Its state is reactive, so the tab is enabled as soon as the report shows up.
   function reportPath(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var path = health && health.details && health.details.reportPath;
-    return typeof path === 'string' && path.length > 0 ? path : null;
+    return globalThis.ArgusInstanceData.reportPath(instance);
   }
 
   function reportToken(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var token = health && health.details && health.details.reportToken;
-    return typeof token === 'string' && token.length > 0 ? token : null;
+    return globalThis.ArgusInstanceData.reportToken(instance);
   }
 
   function healthReport(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var report = health && health.details && health.details.reportSummaryText;
-    return typeof report === 'string' && report.trim().length > 0 ? report : null;
+    return globalThis.ArgusInstanceData.reportText(instance);
   }
 
   function buildReportUrl(instance) {

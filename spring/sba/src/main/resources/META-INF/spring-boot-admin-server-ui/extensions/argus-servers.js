@@ -3,10 +3,10 @@
  * listed in routes.txt) with one row per server (host) the monitored instances run on, its navbar label
  * carrying the number of servers (see CountHandle).
  *
- * Data comes from the "resource" actuator endpoint exposed by argus-spring-actuator (ResourceEndpoint),
- * called through SBA's instance proxy (instance.axios) like the Issues/Alerts views do. It answers the
- * resources known to the instance, grouped by type; each "SERVER" entry carries the host metrics in its
- * "data" (cores, CPU, memory, swap, disk, load, uptime, ...) and its health (score, reportSummaryText).
+ * Data comes from the "resource" actuator endpoint exposed by argus-spring-actuator (ResourceEndpoint), as
+ * polled for every instance by argus-instance-data.js (through SBA's instance proxy): only its "server"
+ * selector, the server the instance itself runs on. That entry carries the host metrics in its "data"
+ * (cores, CPU, memory, swap, disk, load, uptime, ...) and its health (score, reportSummaryText).
  *
  * Several instances usually run on the same server, each reporting it on its own: entries are grouped by
  * data.hostHostname (hostname or id as a fallback) and, per server, the entry with the lowest health score
@@ -16,32 +16,20 @@
 (function () {
   'use strict';
 
-  var REFRESH_INTERVAL = 10000;
   var ENDPOINT = 'resource';
 
   // Mirrors net.microfalx.argus.api.Health: ERROR=4, WARNING=7 (same as argus-wallboard-score.js).
   var THRESHOLD_WARNING = 7;
   var THRESHOLD_ERROR = 4;
 
-  function hasEndpoint(instance, id) {
-    if (!instance) return false;
-    if (typeof instance.hasEndpoint === 'function') return instance.hasEndpoint(id);
-    return (instance.endpoints || []).some(function (endpoint) {
-      return endpoint && endpoint.id === id;
-    });
+  function data() {
+    return globalThis.ArgusInstanceData;
   }
 
   function instanceName(instance) {
     var url = instance.registration && instance.registration.serviceUrl;
     if (!url) return instance.id;
     return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || instance.id;
-  }
-
-  function errorMessage(error) {
-    var response = error && error.response;
-    if (response && response.data && response.data.message) return response.data.message;
-    if (response && response.status) return 'Request failed with status ' + response.status;
-    return (error && error.message) || String(error);
   }
 
   function isNumber(value) {
@@ -93,30 +81,23 @@
   }
 
   /*
-   * Groups the SERVER entries reported by the instances by host, keeping per host the entry with the lowest
-   * score (an entry without a score only wins over another without one) and the instances that reported it.
+   * Groups the servers reported by the instances by host, keeping per host the entry with the lowest score (an
+   * entry without a score only wins over another without one) and the instances that reported it.
    */
   function collectServers(results) {
     var byKey = {};
     results.forEach(function (result) {
-      var entries = (result.resources && result.resources.SERVER) || [];
-      var seen = {};
-      entries.forEach(function (entry) {
-        if (!entry) return;
-        var key = serverKey(entry);
-        if (!key) return;
-        var server = byKey[key];
-        if (!server) server = byKey[key] = { key: key, entry: entry, instances: [] };
-        else {
-          var current = scoreOf(server.entry);
-          var score = scoreOf(entry);
-          if (score !== null && (current === null || score < current)) server.entry = entry;
-        }
-        if (!seen[key]) {
-          seen[key] = true;
-          server.instances.push(result.source.service + ' (' + instanceName(result.source.instance) + ')');
-        }
-      });
+      var entry = result.server;
+      var key = serverKey(entry);
+      if (!key) return;
+      var server = byKey[key];
+      if (!server) server = byKey[key] = { key: key, entry: entry, instances: [] };
+      else {
+        var current = scoreOf(server.entry);
+        var score = scoreOf(entry);
+        if (score !== null && (current === null || score < current)) server.entry = entry;
+      }
+      server.instances.push(result.source.service + ' (' + instanceName(result.source.instance) + ')');
     });
     return Object.keys(byKey)
       .map(function (key) {
@@ -210,58 +191,31 @@
     var result = [];
     (applications || []).forEach(function (application) {
       (application.instances || []).forEach(function (instance) {
-        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
-        if (!instance.axios || !hasEndpoint(instance, ENDPOINT)) return;
+        if (data().isOffline(instance)) return;
+        if (!data().hasEndpoint(instance, ENDPOINT)) return;
         result.push({ service: application.name, instance: instance });
       });
     });
     return result;
   }
 
-  // Queries the given sources; resolves to { servers, errors }.
-  function fetchServers(sources) {
-    return Promise.all(
-      sources.map(function (source) {
-        return source.instance.axios
-          .get('actuator/' + ENDPOINT)
-          .then(function (response) {
-            return { source: source, resources: response.data || {} };
-          })
-          .catch(function (error) {
-            return { source: source, error: source.service + ' (' + instanceName(source.instance) + '): ' + errorMessage(error) };
-          });
-      }),
-    ).then(function (results) {
-      return {
-        errors: results
-          .filter(function (result) {
-            return result.error;
-          })
-          .map(function (result) {
-            return result.error;
-          }),
-        servers: collectServers(
-          results.filter(function (result) {
-            return !result.error;
-          }),
-        ),
-      };
-    });
-  }
-
   /*
-   * Server count shown next to the "Servers" navbar label: refreshed every REFRESH_INTERVAL while the label
-   * is shown (it always is, in the navbar), and published by the view on every reload so the label matches
-   * the view title right away. Null while unknown.
+   * The servers reported by the given sources, from the last data polled; resolves to { servers, errors, loading },
+   * loading while some source has not answered yet (neither data nor error). A source whose last request failed is
+   * listed in errors, but its last data (until stale) still counts.
    */
-  var countState = null;
-  var countTimer = null;
-  var countUsers = 0;
-  var countSequence = 0;
-
-  function getCountState() {
-    if (!countState) countState = globalThis.Vue.reactive({ count: null });
-    return countState;
+  function collect(sources) {
+    var results = [];
+    var errors = [];
+    var loading = false;
+    sources.forEach(function (source) {
+      var server = data().server(source.instance);
+      var error = data().error(source.instance, 'server');
+      if (error) errors.push(source.service + ' (' + instanceName(source.instance) + '): ' + error);
+      if (server) results.push({ source: source, server: server });
+      else if (!data().isKnown(source.instance, 'server')) loading = true;
+    });
+    return { servers: collectServers(results), errors: errors, loading: loading };
   }
 
   function applicationList() {
@@ -275,49 +229,14 @@
     }
   }
 
-  function refreshCount() {
-    var sequence = ++countSequence;
-    return fetchServers(sourcesOf(applicationList())).then(function (result) {
-      if (sequence !== countSequence) return; // a newer refresh is under way
-      // Keep the last known count when some instance did not answer and nothing was collected.
-      if (result.errors.length === 0 || result.servers.length > 0) getCountState().count = result.servers.length;
-    });
-  }
-
+  // Server count next to the "Servers" navbar label; null while unknown. Recomputed on every data update.
   var CountHandle = {
     computed: {
       count: function () {
-        return getCountState().count;
+        data().version(); // follow every data update
+        var result = collect(sourcesOf(applicationList()));
+        return result.loading && result.servers.length === 0 ? null : result.servers.length;
       },
-      // Identity of the registered instances: refreshes as soon as they are known or change.
-      instancesKey: function () {
-        return applicationList()
-          .map(function (application) {
-            return (application.instances || [])
-              .map(function (instance) {
-                return instance.id;
-              })
-              .join(',');
-          })
-          .join(';');
-      },
-    },
-    watch: {
-      instancesKey: function () {
-        refreshCount();
-      },
-    },
-    mounted: function () {
-      if (countUsers++ === 0) {
-        refreshCount();
-        countTimer = setInterval(refreshCount, REFRESH_INTERVAL);
-      }
-    },
-    beforeUnmount: function () {
-      if (--countUsers === 0) {
-        clearInterval(countTimer);
-        countTimer = null;
-      }
     },
     render: function () {
       var h = globalThis.Vue.h;
@@ -333,54 +252,22 @@
   var ServersView = {
     props: { applications: { type: Array, default: function () { return []; } } },
     inheritAttrs: false,
-    data: function () {
-      return { servers: null, errors: [] };
-    },
     computed: {
-      sourcesKey: function () {
-        return this.sources()
-          .map(function (source) {
-            return source.instance.id;
-          })
-          .join(',');
-      },
-    },
-    watch: {
-      sourcesKey: function () {
-        this.reload();
-      },
-    },
-    mounted: function () {
-      this.reload();
-      this.timer = setInterval(this.reload, REFRESH_INTERVAL);
-    },
-    beforeUnmount: function () {
-      clearInterval(this.timer);
-    },
-    methods: {
-      sources: function () {
-        return sourcesOf(this.applications);
-      },
-      reload: function () {
-        var vm = this;
-        var sequence = (vm.sequence = (vm.sequence || 0) + 1);
-        return fetchServers(vm.sources()).then(function (result) {
-          if (sequence !== vm.sequence) return; // a newer reload is under way
-          vm.errors = result.errors;
-          vm.servers = result.servers;
-          // Keep the navbar count in step with this title (only when every instance answered).
-          if (result.errors.length === 0) getCountState().count = result.servers.length;
-        });
+      result: function () {
+        data().version(); // follow every data update
+        return collect(sourcesOf(this.applications));
       },
     },
     render: function () {
       var h = globalThis.Vue.h;
       var vm = this;
 
+      var servers = vm.result.servers;
+      var errors = vm.result.errors;
       var table;
-      if (vm.servers === null) {
+      if (vm.result.loading && servers.length === 0) {
         table = h('div', { class: 'argus-empty' }, 'Loading...');
-      } else if (vm.servers.length === 0) {
+      } else if (servers.length === 0) {
         table = h('div', { class: 'argus-empty' }, 'No servers reported');
       } else {
         table = h('table', { class: 'argus-table argus-servers' }, [
@@ -395,7 +282,7 @@
           ),
           h(
             'tbody',
-            vm.servers.map(function (server) {
+            servers.map(function (server) {
               return h('tr', { key: server.key }, cells(h, server));
             }),
           ),
@@ -403,14 +290,14 @@
       }
 
       var content = [];
-      if (vm.errors.length > 0) {
+      if (errors.length > 0) {
         content.push(
           h('div', { class: 'argus-alert argus-alert--error', role: 'alert', style: 'margin: 0 0 1rem;' }, [
             h(
               'div',
               { class: 'argus-alert__text' },
-              [h('p', { class: 'argus-alert__title' }, vm.errors.length === 1 ? 'Request failed' : 'Requests failed')].concat(
-                vm.errors.map(function (error) {
+              [h('p', { class: 'argus-alert__title' }, errors.length === 1 ? 'Request failed' : 'Requests failed')].concat(
+                errors.map(function (error) {
                   return h('p', { class: 'argus-alert__message' }, error);
                 }),
               ),
@@ -423,7 +310,7 @@
           h('header', { class: 'rounded-t flex justify-between px-4 pt-5 pb-5 border-b sm:px-6 items-center bg-white' }, [
             h('h3', { class: 'text-lg leading-6 font-medium text-gray-900 flex-1' }, [
               'Servers',
-              h('sup', { class: 'argus-count' }, String(vm.servers ? vm.servers.length : 0)),
+              h('sup', { class: 'argus-count' }, String(servers.length)),
             ]),
           ]),
           h('div', { class: 'rounded-b bg-white argus-table-wrapper' }, [table]),

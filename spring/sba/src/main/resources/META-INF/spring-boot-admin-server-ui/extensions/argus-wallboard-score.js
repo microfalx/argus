@@ -32,43 +32,33 @@
   var THRESHOLD_WARNING = 7;
   var THRESHOLD_ERROR = 4;
 
+  // All instance data (health components, JVM memory) comes from argus-instance-data.js, which polls the
+  // actuator endpoints of every instance; never from instance.statusInfo, which SBA only replaces when the
+  // overall status flips (see there).
+  function data() {
+    return globalThis.ArgusInstanceData;
+  }
+
   function extractScore(instance) {
-    // Fresh health when the Applications list polled it (see refreshHealth), so the pills and the
-    // score filter follow score changes that don't flip the instance status; statusInfo otherwise.
-    var details = healthComponents(instance);
-    // SBA normalizes the actuator "components" tree into "details"; "health" is
-    // the indicator key Spring derives from the healthHealthIndicator bean name.
-    var health = details && details.health;
-    var score = health && health.details && health.details.score;
-    return typeof score === 'number' && isFinite(score) ? score : null;
+    return data().score(instance);
   }
 
   function extractReport(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var report = health && health.details && health.details.reportSummaryText;
-    return typeof report === 'string' && report.trim().length > 0 ? report : null;
+    return data().reportText(instance);
   }
 
   function extractReportHtml(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var report = health && health.details && health.details.reportHtml;
-    return typeof report === 'string' && report.trim().length > 0 ? report : null;
+    return data().reportHtml(instance);
   }
 
   function extractSummaryHtml(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var report = health && health.details && health.details.reportSummaryHtml;
-    return typeof report === 'string' && report.trim().length > 0 ? report : null;
+    return data().summaryHtml(instance);
   }
 
   // Warning/error counts published by the "logger" health indicator (LoggerHealthContributor):
   // per severity, a reportHtml with one colored count per window ("startup", "5m", "1h", "24h").
   function extractLogs(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var logger = details && details.logger && details.logger.details;
+    var logger = data().healthDetails(instance, 'logger');
     if (!logger) return null;
     var warnings = logger.warnings && logger.warnings.reportHtml;
     var errors = logger.errors && logger.errors.reportHtml;
@@ -120,11 +110,8 @@
   // Mirrors argus-health-report.js: its "Health Report" instance tab is only enabled when the
   // instance publishes a reportPath and has a service URL to resolve it against.
   function hasReportView(instance) {
-    var details = instance && instance.statusInfo && instance.statusInfo.details;
-    var health = details && details.health;
-    var path = health && health.details && health.details.reportPath;
     var base = instance && instance.registration && instance.registration.serviceUrl;
-    return typeof path === 'string' && path.length > 0 && !!base;
+    return data().reportPath(instance) !== null && !!base;
   }
 
   // Opens an instance tab (e.g. "Health Report" registered by argus-health-report.js, or
@@ -215,99 +202,11 @@
   }
 
   function instanceHasEndpoint(instance, id) {
-    if (typeof instance.hasEndpoint === 'function') return instance.hasEndpoint(id);
-    return (instance.endpoints || []).some(function (endpoint) {
-      return endpoint && endpoint.id === id;
-    });
-  }
-
-  // SBA only replaces an instance's statusInfo when the overall status (UP/DOWN/...) changes -
-  // Instance.withStatusInfo() ignores detail-only changes - so statusInfo.details would keep showing
-  // the counts from the last status flip (e.g. still 3 issues after one was acknowledged). While the
-  // Applications list is shown, the health of each instance is therefore fetched directly through
-  // SBA's instance proxy every HEALTH_REFRESH_MS; statusInfo.details remains the fallback.
-  var HEALTH_REFRESH_MS = 10000;
-  var freshHealth = {};
-  var healthInFlight = {};
-
-  function refreshHealth(applications) {
-    var now = Date.now();
-    applications.forEach(function (application) {
-      (application.instances || []).forEach(function (instance) {
-        var id = instance.id;
-        if (healthInFlight[id]) return;
-        if (freshHealth[id] && now - freshHealth[id].at < HEALTH_REFRESH_MS) return;
-        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
-        if (!instanceHasEndpoint(instance, 'health')) return;
-        healthInFlight[id] = true;
-        fetch(new URL('instances/' + encodeURIComponent(id) + '/actuator/health', document.baseURI), {
-          headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
-        })
-          .then(function (response) {
-            // DOWN/OUT_OF_SERVICE answer with 503 but still carry the components when details are shown.
-            return response.ok || response.status === 503 ? response.json() : null;
-          })
-          .then(function (health) {
-            freshHealth[id] = { at: Date.now(), components: (health && health.components) || null };
-          })
-          .catch(function () {
-            freshHealth[id] = { at: Date.now(), components: null };
-          })
-          .finally(function () {
-            delete healthInFlight[id];
-            scheduleApply();
-          });
-      });
-    });
-  }
-
-  function healthComponents(instance) {
-    var fresh = instance && freshHealth[instance.id];
-    // Ignored once it is no longer polled (e.g. on the Wallboard), where statusInfo may be newer.
-    if (fresh && fresh.components && Date.now() - fresh.at < 3 * HEALTH_REFRESH_MS) return fresh.components;
-    return instance && instance.statusInfo && instance.statusInfo.details;
+    return data().hasEndpoint(instance, id);
   }
 
   // Set by install(): re-applies the badges on the next animation frame.
   var scheduleApply = function () {};
-
-  // JVM memory of each instance: its own SERVICE resource (argus-spring-actuator ResourceEndpoint, selector
-  // "service"), whose data is the VirtualMachine model with one entry per memory pool. Polled like the health
-  // (see refreshHealth) while the Applications list is shown; the list of all resources is not used since the
-  // registry behind it is shared, so it holds the JVMs of every process, not only the one asked.
-  var RESOURCE_ENDPOINT = 'resource';
-  var freshMemory = {};
-  var memoryInFlight = {};
-
-  function refreshMemory(applications) {
-    var now = Date.now();
-    applications.forEach(function (application) {
-      (application.instances || []).forEach(function (instance) {
-        var id = instance.id;
-        if (memoryInFlight[id]) return;
-        if (freshMemory[id] && now - freshMemory[id].at < HEALTH_REFRESH_MS) return;
-        if (instance.statusInfo && instance.statusInfo.status === 'OFFLINE') return;
-        if (!instanceHasEndpoint(instance, RESOURCE_ENDPOINT)) return;
-        memoryInFlight[id] = true;
-        fetch(new URL('instances/' + encodeURIComponent(id) + '/actuator/' + RESOURCE_ENDPOINT + '/service', document.baseURI), {
-          headers: { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' },
-        })
-          .then(function (response) {
-            return response.ok ? response.json() : null;
-          })
-          .then(function (resource) {
-            freshMemory[id] = { at: Date.now(), data: (resource && resource.data) || null };
-          })
-          .catch(function () {
-            freshMemory[id] = { at: Date.now(), data: null };
-          })
-          .finally(function () {
-            delete memoryInFlight[id];
-            scheduleApply();
-          });
-      });
-    });
-  }
 
   function isNumber(value) {
     return typeof value === 'number' && isFinite(value);
@@ -332,14 +231,15 @@
     { type: 'TENURED', label: 'Tenured' },
   ];
 
-  // Eden/Tenured usage of an instance; null while unknown (not polled yet, endpoint missing, stale).
+  // Eden/Tenured usage of an instance (its own SERVICE resource, the VirtualMachine model with one entry per
+  // memory pool); null while unknown (not polled yet, endpoint missing, stale).
   function extractMemory(instance) {
-    var fresh = instance && freshMemory[instance.id];
-    if (!fresh || !fresh.data || Date.now() - fresh.at > 3 * HEALTH_REFRESH_MS) return null;
+    var service = data().service(instance);
+    if (!service) return null;
     var memory = {};
     var found = false;
     MEMORY_POOLS.forEach(function (definition) {
-      var pool = memoryPool(fresh.data, definition.type);
+      var pool = memoryPool(service, definition.type);
       memory[definition.type] = pool;
       if (pool) found = true;
     });
@@ -422,8 +322,7 @@
   // Count/severity of one type for one instance; null when the instance does not report it (offline,
   // or no such indicator), a zero count when everything is acknowledged.
   function extractPending(instance, type) {
-    var details = healthComponents(instance);
-    var indicator = details && details[type.key] && details[type.key].details;
+    var indicator = data().healthDetails(instance, type.key);
     var count = indicator && indicator.count;
     if (typeof count !== 'number') return null;
     var instanceId = instanceHasEndpoint(instance, type.key) ? instance.id : null;
@@ -1001,7 +900,7 @@
   function upsertInstanceActions(group, instance, instanceId, hasReport) {
     upsertActionButton(group, HEALTH_ACTION, instanceId, hasReport);
     var diagnostics = globalThis.ArgusDiagnostics;
-    var offline = !!(instance && instance.statusInfo && instance.statusInfo.status === 'OFFLINE');
+    var offline = data().isOffline(instance);
     var hasDiagnostics = !!(instance && !offline && diagnostics && diagnostics.isAvailable(instance));
     getDiagnosticsActions().forEach(function (action) {
       upsertActionButton(group, action, instanceId, hasDiagnostics);
@@ -1160,8 +1059,6 @@
       });
     });
 
-    refreshHealth(applications);
-    refreshMemory(applications);
     var statsByName = collectStats(applications);
     var statsByInstanceId = {};
     var hasReportByInstanceId = {};
@@ -1295,10 +1192,9 @@
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
 
-    // Fresh health fetches (see refreshHealth) complete asynchronously and re-apply through this;
-    // the timer keeps polling while the page is otherwise idle.
+    // Re-applies whenever argus-instance-data.js received new data, and when a score filter is picked.
     scheduleApply = schedule;
-    setInterval(schedule, HEALTH_REFRESH_MS);
+    window.addEventListener('argus:instance-data', schedule);
 
     schedule();
   }
