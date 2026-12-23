@@ -974,11 +974,13 @@
     return diagnosticsActions;
   }
 
-  // Instance actions, in order: Health, then the diagnostics (when the instance exposes the endpoint).
+  // Instance actions, in order: Health, then the diagnostics (when the instance exposes the endpoint and
+  // is reachable: an OFFLINE instance cannot collect them, while an unhealthy (DOWN, ...) one still can).
   function upsertInstanceActions(group, instance, instanceId, hasReport) {
     upsertActionButton(group, HEALTH_ACTION, instanceId, hasReport);
     var diagnostics = globalThis.ArgusDiagnostics;
-    var hasDiagnostics = !!(instance && diagnostics && diagnostics.isAvailable(instance));
+    var offline = !!(instance && instance.statusInfo && instance.statusInfo.status === 'OFFLINE');
+    var hasDiagnostics = !!(instance && !offline && diagnostics && diagnostics.isAvailable(instance));
     getDiagnosticsActions().forEach(function (action) {
       upsertActionButton(group, action, instanceId, hasDiagnostics);
     });
