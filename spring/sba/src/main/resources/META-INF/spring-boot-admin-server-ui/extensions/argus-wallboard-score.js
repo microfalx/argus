@@ -412,8 +412,7 @@
     if (existing) {
       existing.replaceWith(badge);
     } else {
-      var pendingBadge = info.parentNode.querySelector(':scope > .argus-pending-badge');
-      (pendingBadge || info).insertAdjacentElement('afterend', badge);
+      info.insertAdjacentElement('afterend', badge);
     }
   }
 
@@ -625,8 +624,8 @@
     badge.appendChild(row);
   }
 
-  // "Warnings: a/b/c/d" over "Errors: a/b/c/d" on an instance row, placed after its memory and pending
-  // Issues/Alerts badges (if any) and before its Health badge.
+  // "Warnings: a/b/c/d" over "Errors: a/b/c/d" on an instance row, placed after its memory badge (if any)
+  // and before its pending Issues/Alerts and Health badges.
   function upsertLogsBadge(info, logs) {
     var existing = info.parentNode.querySelector(':scope > .argus-logs-badge');
     if (!logs) {
@@ -646,9 +645,7 @@
     if (existing) {
       existing.replaceWith(badge);
     } else {
-      var previous =
-        info.parentNode.querySelector(':scope > .argus-memory-badge') ||
-        info.parentNode.querySelector(':scope > .argus-pending-badge');
+      var previous = info.parentNode.querySelector(':scope > .argus-memory-badge');
       (previous || info).insertAdjacentElement('afterend', badge);
     }
   }
@@ -1209,28 +1206,32 @@
       if (!info) return;
       shortenInstanceUrl(info);
 
-      // Order after the instance info: pending Issues/Alerts badge, memory badge, logs badge, then Health badge.
+      // Order after the instance info: memory badge, logs badge, then the count pills kept together (pending
+      // Issues/Alerts badge, then Health badge last, next to the instance actions).
+      upsertMemoryBadge(info, extractMemory(instance));
+
+      upsertLogsBadge(info, logsByInstanceId[instanceId] || null);
+
       upsertPendingBadge(
         info.parentNode.querySelector(':scope > .argus-pending-badge'),
         pendingByInstanceId[instanceId] || {},
         'inline',
         function (badge) {
-          info.insertAdjacentElement('afterend', badge);
+          var previous =
+            info.parentNode.querySelector(':scope > .argus-logs-badge') ||
+            info.parentNode.querySelector(':scope > .argus-memory-badge');
+          (previous || info).insertAdjacentElement('afterend', badge);
         },
       );
-
-      upsertMemoryBadge(info, extractMemory(instance));
-
-      upsertLogsBadge(info, logsByInstanceId[instanceId] || null);
 
       var stats = statsByInstanceId[instanceId] || null;
       var existing = info.parentNode.querySelector(':scope > .argus-health-badge');
 
       upsertBadge(existing, stats, 'inline', function (badge) {
         var previous =
+          info.parentNode.querySelector(':scope > .argus-pending-badge') ||
           info.parentNode.querySelector(':scope > .argus-logs-badge') ||
-          info.parentNode.querySelector(':scope > .argus-memory-badge') ||
-          info.parentNode.querySelector(':scope > .argus-pending-badge');
+          info.parentNode.querySelector(':scope > .argus-memory-badge');
         (previous || info).insertAdjacentElement('afterend', badge);
       });
     });
