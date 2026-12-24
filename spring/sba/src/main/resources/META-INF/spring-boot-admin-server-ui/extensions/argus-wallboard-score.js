@@ -731,10 +731,26 @@
   function openReportDialog(instanceId) {
     var found = findInstance(instanceId);
     var instance = found && found.instance;
-    var body = openDialog('Health Report' + (found ? ' - ' + found.application.name : ''), false);
+    showHealthReport({
+      title: 'Health Report' + (found ? ' - ' + found.application.name : ''),
+      name: instance ? instanceName(instance) : null,
+      score: instance ? extractScore(instance) : null,
+      reportHtml: instance ? extractReportHtml(instance) : null,
+      summaryHtml: instance ? extractSummaryHtml(instance) : null,
+      emptyMessage: 'No health report available for this instance.',
+    });
+  }
 
-    if (!instance || extractReportHtml(instance) === null) {
-      body.appendChild(alertElement('warning', 'No health report available for this instance.'));
+  /*
+   * Opens the health report dialog. options: { title, name (heading of the report), subtitle (optional, below the
+   * heading), score (number or null), reportHtml, summaryHtml, emptyMessage (shown when there is no reportHtml) }.
+   * Both reports are rendered as HTML by Health on the monitored application: the full report (getReport) and the
+   * summary of its worst items (getWorstItemsReport). Shared with argus-servers.js through globalThis.ArgusHealthDialog.
+   */
+  function showHealthReport(options) {
+    var body = openDialog(options.title || 'Health Report', false);
+    if (!options.reportHtml) {
+      body.appendChild(alertElement('warning', options.emptyMessage || 'No health report available.'));
       return;
     }
     var section = document.createElement('section');
@@ -742,21 +758,24 @@
 
     var heading = document.createElement('h4');
     var label = document.createElement('span');
-    label.textContent = instanceName(instance);
+    label.textContent = options.name || '';
     heading.appendChild(label);
-    var score = extractScore(instance);
-    if (score !== null) {
+    if (typeof options.score === 'number' && isFinite(options.score)) {
       var pill = document.createElement('span');
-      pill.className = 'argus-health-pill ' + severityClass(score);
-      pill.textContent = format(score);
+      pill.className = 'argus-health-pill ' + severityClass(options.score);
+      pill.textContent = format(options.score);
       heading.appendChild(pill);
     }
     section.appendChild(heading);
+    if (options.subtitle) {
+      var subtitle = document.createElement('div');
+      subtitle.className = 'argus-health-modal__subtitle';
+      subtitle.textContent = options.subtitle;
+      section.appendChild(subtitle);
+    }
 
-    // Both rendered as HTML by Health on the monitored application: the full report
-    // (getReport) and the summary of its worst items (getWorstItemsReport).
-    appendReport(section, 'Full Report', extractReportHtml(instance));
-    appendReport(section, 'Worst Items', extractSummaryHtml(instance));
+    appendReport(section, 'Full Report', options.reportHtml);
+    appendReport(section, 'Worst Items', options.summaryHtml);
 
     body.appendChild(section);
   }
@@ -1198,6 +1217,12 @@
 
     schedule();
   }
+
+  // The health report dialog and its icon, for the other extensions (the Servers view, see argus-servers.js).
+  globalThis.ArgusHealthDialog = {
+    icon: HEALTH_ICON,
+    open: showHealthReport,
+  };
 
   globalThis.SBA.use({ install: install });
 })();

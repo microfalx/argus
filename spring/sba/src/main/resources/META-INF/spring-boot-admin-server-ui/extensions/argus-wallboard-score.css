@@ -360,6 +360,14 @@
   color: #374151;
 }
 
+/* Optional line below the heading of a report (the Servers view names the instance the report comes from). */
+.argus-health-modal__subtitle {
+  margin-top: -0.25rem;
+  margin-bottom: 0.5rem;
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+
 /* Lines are indented with non-breaking spaces, so a monospaced font keeps the tree aligned. */
 .argus-health-report {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

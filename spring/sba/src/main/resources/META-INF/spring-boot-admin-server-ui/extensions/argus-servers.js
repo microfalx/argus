@@ -12,6 +12,10 @@
  * data.hostHostname (hostname or id as a fallback) and, per server, the entry with the lowest health score
  * is kept (the most pessimistic view of the host). The Instances column counts the instances that reported
  * the server, their names in its tooltip.
+ *
+ * The Actions column has a "Health report" button which opens the health report dialog of argus-wallboard-score.js
+ * (globalThis.ArgusHealthDialog, the same as the "Health" action on the instances of the Applications list) with the
+ * full report and the worst items of the entry kept for the server.
  */
 (function () {
   'use strict';
@@ -90,14 +94,18 @@
       var entry = result.server;
       var key = serverKey(entry);
       if (!key) return;
+      var reporter = result.source.service + ' (' + instanceName(result.source.instance) + ')';
       var server = byKey[key];
-      if (!server) server = byKey[key] = { key: key, entry: entry, instances: [] };
+      if (!server) server = byKey[key] = { key: key, entry: entry, reporter: reporter, instances: [] };
       else {
         var current = scoreOf(server.entry);
         var score = scoreOf(entry);
-        if (score !== null && (current === null || score < current)) server.entry = entry;
+        if (score !== null && (current === null || score < current)) {
+          server.entry = entry;
+          server.reporter = reporter;
+        }
       }
-      server.instances.push(result.source.service + ' (' + instanceName(result.source.instance) + ')');
+      server.instances.push(reporter);
     });
     return Object.keys(byKey)
       .map(function (key) {
@@ -149,6 +157,52 @@
     );
   }
 
+  // Opens the health report dialog (argus-wallboard-score.js) for the entry kept for a server.
+  function openReport(server) {
+    var health = server.entry.health || {};
+    globalThis.ArgusHealthDialog.open({
+      title: 'Health Report - ' + server.key,
+      name: server.key,
+      subtitle: server.instances.length > 1 ? 'Lowest score, reported by ' + server.reporter : 'Reported by ' + server.reporter,
+      score: scoreOf(server.entry),
+      reportHtml: health.reportHtml,
+      summaryHtml: health.reportSummaryHtml,
+      emptyMessage: 'No health report available for this server.',
+    });
+  }
+
+  // The icon (a Font Awesome icon definition) as an inline <svg>, sized to the text like SBA's action icons.
+  function icon(h, definition) {
+    return h(
+      'svg',
+      { class: 'argus-icon', viewBox: '0 0 ' + definition.icon[0] + ' ' + definition.icon[1], 'aria-hidden': 'true', focusable: 'false' },
+      h('path', { fill: 'currentColor', d: definition.icon[4] }),
+    );
+  }
+
+  function actionsCell(h, server) {
+    var dialog = globalThis.ArgusHealthDialog;
+    var health = server.entry.health;
+    if (!dialog || !health || !health.reportHtml) return h('td');
+    return h(
+      'td',
+      { class: 'argus-actions' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'argus-btn argus-icon-btn',
+          title: 'Health report',
+          'aria-label': 'Health report',
+          onClick: function () {
+            openReport(server);
+          },
+        },
+        icon(h, dialog.icon),
+      ),
+    );
+  }
+
   var HEADERS = [
     { label: 'Server' },
     { label: 'OS' },
@@ -161,6 +215,7 @@
     { label: 'Uptime', numeric: true },
     { label: 'Instances', numeric: true },
     { label: 'Health' },
+    { label: 'Actions' },
   ];
 
   function cells(h, server) {
@@ -183,6 +238,7 @@
       h('td', { class: 'argus-num' }, formatUptime(data.uptime)),
       h('td', { class: 'argus-num', title: server.instances.join('\n') }, String(server.instances.length)),
       healthCell(h, entry),
+      actionsCell(h, server),
     ];
   }
 
