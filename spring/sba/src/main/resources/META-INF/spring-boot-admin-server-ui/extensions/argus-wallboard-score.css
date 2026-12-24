@@ -231,9 +231,11 @@
   display: block;
 }
 
+/* Slimmer pills get proportionally smaller corners, or the full-size radius makes them look round. */
 .argus-pending-badge--inline .argus-pending-pill {
   padding: 0 0.45em;
   line-height: 1.25;
+  border-radius: 0.25rem;
 }
 
 /* On the service title the first badge takes the flush-right spot... */
