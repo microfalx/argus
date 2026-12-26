@@ -3,6 +3,7 @@ package net.microfalx.argus.spring;
 import lombok.extern.slf4j.Slf4j;
 import net.microfalx.argus.api.Failure;
 import net.microfalx.argus.api.Failure.Type;
+import net.microfalx.argus.spring.workload.InitializeWorkload;
 import net.microfalx.jvm.ObjectSizeEstimator;
 import org.springframework.beans.*;
 import org.springframework.beans.factory.*;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.config.ConfigDataResourceNotFoundException;
 import org.springframework.boot.context.config.InactiveConfigDataAccessException;
+import org.springframework.boot.context.event.ApplicationPreparedEvent;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.context.event.ApplicationStartingEvent;
 import org.springframework.boot.context.properties.bind.UnboundConfigurationPropertiesException;
@@ -52,6 +54,8 @@ public class InitializeListener implements ApplicationListener<ApplicationEvent>
     public void onApplicationEvent(ApplicationEvent event) {
         if (event instanceof ApplicationStartingEvent startingEvent) {
             onApplicationStarting(startingEvent);
+        } else if (event instanceof ApplicationPreparedEvent preparedEvent) {
+            initializeModule("Workload", () -> new InitializeWorkload().prepare(preparedEvent.getApplicationContext()));
         } else if (event instanceof ApplicationStartedEvent startedEvent) {
             onApplicationStartup(startedEvent);
         }
@@ -123,6 +127,7 @@ public class InitializeListener implements ApplicationListener<ApplicationEvent>
         } catch (Exception e) {
             LOGGER.info("Failed to initialize services, root cause: {}, skipping", getRootCauseDescription(e));
         }
+        initializeModule("Workload", () -> new InitializeWorkload().start(event.getApplicationContext()));
     }
 
     private void initializeData() {

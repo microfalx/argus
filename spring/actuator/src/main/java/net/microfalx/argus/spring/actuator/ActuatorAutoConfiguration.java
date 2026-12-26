@@ -74,5 +74,12 @@ public class ActuatorAutoConfiguration {
     public HealthEventsEndpoint healthEventsEndpoint() {
         return new HealthEventsEndpoint();
     }
+
+    @Bean
+    @ConditionalOnMissingBean(WorkloadsEndpoint.class)
+    @ConditionalOnAvailableEndpoint(endpoint = WorkloadsEndpoint.class)
+    public WorkloadsEndpoint workloadsEndpoint() {
+        return new WorkloadsEndpoint();
+    }
 }
 

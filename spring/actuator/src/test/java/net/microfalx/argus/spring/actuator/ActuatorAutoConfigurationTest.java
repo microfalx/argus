@@ -30,11 +30,12 @@ class ActuatorAutoConfigurationTest {
             assertThat(context).hasNotFailed();
             Map<String, ExposableWebEndpoint> endpoints = context.getBean(WebEndpointsSupplier.class).getEndpoints()
                     .stream().collect(Collectors.toMap(endpoint -> endpoint.getEndpointId().toString(), e -> e));
-            assertThat(endpoints).containsKeys("issues", "alerts", "resource", "diagnostics", "healthevents");
+            assertThat(endpoints).containsKeys("issues", "alerts", "resource", "diagnostics", "healthevents", "workloads");
             assertThat(endpoints.get("issues").getOperations()).hasSize(4);
             assertThat(endpoints.get("alerts").getOperations()).hasSize(4);
             assertThat(endpoints.get("diagnostics").getOperations()).hasSize(2);
             assertThat(endpoints.get("healthevents").getOperations()).hasSize(1);
+            assertThat(endpoints.get("workloads").getOperations()).hasSize(2);
             assertThat(context).hasSingleBean(IssuesHealthIndicator.class).hasSingleBean(AlertsHealthIndicator.class);
         });
     }

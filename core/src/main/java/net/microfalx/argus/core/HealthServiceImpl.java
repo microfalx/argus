@@ -68,6 +68,10 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     private volatile Collection<HealthListener> listeners = Collections.emptyList();
     private final Collection<HealthListener> registeredListeners = new CopyOnWriteArraySet<>();
     private final Collection<HealthListener> classPathListeners = new CopyOnWriteArraySet<>();
+
+    private final Collection<WorkloadProvider> registeredWorkloadProviders = new CopyOnWriteArraySet<>();
+    private final Collection<WorkloadProvider> classPathWorkloadProviders = new CopyOnWriteArraySet<>();
+
     private final Set<Resource.Type> unhealthyResources = ConcurrentHashMap.newKeySet();
 
     private final Map<String, Thresholds> thresholds = new ConcurrentHashMap<>();
@@ -265,6 +269,29 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     }
 
     @Override
+    public Collection<Workload> getWorkloads() {
+        Map<String, Workload> workloads = new LinkedHashMap<>();
+        collectWorkloads(classPathWorkloadProviders, workloads);
+        collectWorkloads(registeredWorkloadProviders, workloads);
+        return immutableCollection(workloads.values());
+    }
+
+    @Override
+    public void register(WorkloadProvider provider) {
+        requireNonNull(provider);
+        initializeWorkloadProvider(provider);
+        registeredWorkloadProviders.add(provider);
+        LOGGER.debug("Register workload provider - {}", ClassUtils.getName(provider));
+    }
+
+    @Override
+    public void unregister(WorkloadProvider provider) {
+        requireNonNull(provider);
+        registeredWorkloadProviders.remove(provider);
+        LOGGER.debug("Unregister workload provider - {}", ClassUtils.getName(provider));
+    }
+
+    @Override
     public void update() {
         METRICS.time("Update Health", t -> updateHealth());
         METRICS.time("Update Metrics", t -> updateMetrics());
@@ -279,6 +306,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         updateContributors();
         discoverListeners();
         updateListeners();
+        discoverWorkloadProviders();
         initializeStore();
         initializeMetrics();
     }
@@ -323,6 +351,34 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Collection<HealthListener> updatedListeners = new ArrayList<>(classPathListeners);
         updatedListeners.addAll(registeredListeners);
         this.listeners = updatedListeners;
+    }
+
+    private void discoverWorkloadProviders() {
+        LOGGER.info("Discover workload providers");
+        for (WorkloadProvider provider : resolveProviderInstances(WorkloadProvider.class)) {
+            LOGGER.debug(" - {}", ClassUtils.getName(provider));
+            initializeWorkloadProvider(provider);
+            classPathWorkloadProviders.add(provider);
+        }
+        LOGGER.info("Discovered {} workload providers", classPathWorkloadProviders.size());
+    }
+
+    private void initializeWorkloadProvider(WorkloadProvider provider) {
+        if (provider instanceof Initializable) {
+            ((Initializable) provider).initialize();
+        }
+    }
+
+    private void collectWorkloads(Collection<WorkloadProvider> providers, Map<String, Workload> workloads) {
+        for (WorkloadProvider provider : providers) {
+            try {
+                for (Workload workload : provider.getWorkloads()) {
+                    workloads.putIfAbsent(workload.getId(), workload);
+                }
+            } catch (Exception e) {
+                LOGGER.atWarn().setCause(e).log("Failed to collect workloads from {}", ClassUtils.getName(provider));
+            }
+        }
     }
 
     private void initializeListener(HealthListener listener) {

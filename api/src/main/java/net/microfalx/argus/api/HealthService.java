@@ -182,6 +182,31 @@ public interface HealthService extends net.microfalx.service.api.Service, Health
     void unregister(HealthListener listener);
 
     /**
+     * Returns the current state of the workloads.
+     * <p>
+     * The complete list is based on providers discovered from class path and those registered
+     * with {@link #register(WorkloadProvider)}. If several workloads have the same identifier, only the first
+     * one is returned.
+     *
+     * @return a non-null collection
+     */
+    Collection<Workload> getWorkloads();
+
+    /**
+     * Registers a new workload provider.
+     *
+     * @param provider the provider
+     */
+    void register(WorkloadProvider provider);
+
+    /**
+     * Unregisters a workload provider.
+     *
+     * @param provider the provider
+     */
+    void unregister(WorkloadProvider provider);
+
+    /**
      * Updates the health status of all resources.
      */
     void update();

@@ -78,6 +78,16 @@ public class SbaDebugApplication {
         return alerts::health;
     }
 
+    // Stands in for argus-spring-actuator's LoggerHealthIndicator (same key and JSON shape), so the Warnings/Errors
+    // counts of the Applications list can be exercised.
+    @Bean
+    public HealthIndicator loggerHealthIndicator() {
+        Map<String, Object> warnings = fakeLogCounts(10, 50, 200);
+        Map<String, Object> errors = fakeLogCounts(5, 20, 100);
+        return () -> Health.up().withDetail("windows", LOG_WINDOWS).withDetail("warnings", warnings)
+                .withDetail("errors", errors).build();
+    }
+
     @Bean
     public FakeIssuesEndpoint fakeIssuesEndpoint() {
         return new FakeIssuesEndpoint(issues);
@@ -96,6 +106,22 @@ public class SbaDebugApplication {
     @Bean
     public FakeHealthEventsEndpoint fakeHealthEventsEndpoint() {
         return new FakeHealthEventsEndpoint();
+    }
+
+    private static final List<String> LOG_WINDOWS = List.of("startup", "5m", "1h", "24h");
+
+    // A count above the first threshold is a warning (yellow), above the second an error (red).
+    private static Map<String, Object> fakeLogCounts(int warning, int error, int maximum) {
+        Map<String, Object> counts = new LinkedHashMap<>();
+        List<String> report = new ArrayList<>();
+        for (String window : LOG_WINDOWS) {
+            int count = ThreadLocalRandom.current().nextInt(maximum);
+            counts.put(window, count);
+            String color = count >= error ? "#aa0000" : count >= warning ? "#aa5500" : "#00aa00";
+            report.add("<span style=\"color: " + color + "\">" + count + "</span>");
+        }
+        counts.put("reportHtml", String.join("/", report));
+        return counts;
     }
 
     private static Map<String, Object> fakeIssue(String severity, String type, String module, String name, int pending, int total) {

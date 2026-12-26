@@ -44,4 +44,11 @@
         <item key="file.descriptors" name="File Descriptors" default="1000,2000" description="Thresholds for the number of file descriptors"/>
     </group>
 
+    <group key="health.thresholds.workload" name="Workload" section="Health Thresholds" description="Health thresholds for workloads, each entry holds the warning and error threshold as '&lt;warn&gt;,&lt;error&gt;'">
+        <item key="active" name="Active" default="85%,95%" description="Thresholds for the units of work being processed, relative to the maximum (%)"/>
+        <item key="queue.usage" name="Queue Usage" default="50%,90%" description="Thresholds for the queue usage, if the queue is bounded (%)"/>
+        <item key="queued" name="Queued" default="100,1000" description="Thresholds for the number of queued units of work, if the queue is unbounded"/>
+        <item key="failures" name="Failures" default="5%,20%" description="Thresholds for the units of work which failed or were rejected (%)"/>
+    </group>
+
 </configuration>

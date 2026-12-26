@@ -19,6 +19,7 @@
  *   GET actuator/resource/service   service   - the instance's own JVM (memory pools)
  *   GET actuator/resource/server    server    - the server (host) the instance runs on, with its metrics and
  *                                               health; 404 (no data, not an error) when it reports none
+ *   GET actuator/workloads          workloads - the web requests, jobs, messages, etc processed by the instance
  *
  * DOWN/OUT_OF_SERVICE health answers with 503 and is used all the same. A failed request keeps the last data
  * until it is older than STALE_MS, so one slow answer does not make the badges flicker; then it is dropped.
@@ -67,10 +68,17 @@
         return body && typeof body === 'object' && body.type ? body : null;
       },
     },
+    workloads: {
+      endpoint: 'workloads',
+      path: 'actuator/workloads',
+      extract: function (body) {
+        return Array.isArray(body) ? body : null;
+      },
+    },
   };
   var KIND_NAMES = Object.keys(KINDS);
 
-  // { <instanceId>: { health: Entry, service: Entry, server: Entry } }, Entry = { at, data, error } where "at"
+  // { <instanceId>: { health: Entry, service: Entry, server: Entry, workloads: Entry } }, Entry = { at, data, error } where "at"
   // is when data was last received and error the message of the last request when it failed. Shallow-reactive:
   // entries are replaced (frozen, so Vue does not deep-proxy large health trees), never changed in place.
   var state = null;
@@ -275,7 +283,7 @@
       return refresh(instance);
     },
     // Raw data: the health components, the instance's JVM (resource/service data) and its server (the whole
-    // resource/server entry: id, name, type, data with the host metrics, health).
+    // resource/server entry: id, name, type, data with the host metrics, health) and its workloads (an array).
     health: function (instanceOrId) {
       return dataOf(instanceOrId, 'health');
     },
@@ -285,6 +293,9 @@
     },
     server: function (instanceOrId) {
       return dataOf(instanceOrId, 'server');
+    },
+    workloads: function (instanceOrId) {
+      return dataOf(instanceOrId, 'workloads');
     },
     error: errorOf,
     isKnown: isKnown,

@@ -180,7 +180,7 @@ Expose the Argus endpoints next to `health`, and show the health details so Spri
 (secure them first, see [Security](#security)):
 
 ```properties
-management.endpoints.web.exposure.include=health,info,resource,healthevents,issues,alerts,diagnostics
+management.endpoints.web.exposure.include=health,info,resource,healthevents,issues,alerts,diagnostics,workloads
 management.endpoint.health.show-details=when-authorized
 ```
 
@@ -703,7 +703,8 @@ Argus ships three layered Spring modules:
     * Health badges overlaid on the wallboard hexagons and on the applications list, both service-level
       (worst score across instances) and per-instance, without modifying SBA's own Vue components. Hovering a
       badge lists the worst items behind the score.
-    * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row, colored by severity.
+    * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row and application group, colored by
+      severity.
     * Pending Issues/Alerts counts on each instance row and application group, and an **All / Impacted /
       Faulty** filter on the Applications list.
     * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,

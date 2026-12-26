@@ -29,7 +29,9 @@ window — **since startup / last 5 minutes / last hour / last 24 hours** — so
 whether a problem is old (only the startup count is high) or happening right now (the 5m/1h counts are rising).
 Each number is colored by the score of the matching `Logger` health item (green = healthy, yellow = with issues,
 red = faulty), the same items that feed the instance's health score. Hovering the counters shows a tooltip that
-explains the order of the windows.
+explains the order of the windows. The application group title shows the sum over its instances, and its tooltip lists
+the counts of each instance. The thresholds behind the colors apply to one instance, so a sum has the color of the
+instance with the highest count in that window.
 
 ![Warnings/Errors counters tooltip](images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")
 
@@ -45,6 +47,14 @@ icon. It shows the whole group/item tree as plain text, with each score colored 
 see right away which component(s) brought the score down without leaving the applications list.
 
 ![Spring Boot Admin applications list with health overview](images/sba-applications-health-overview.png "Health Report overlay for the heimdall instance (score 5.1): the full report as an indented tree - JVM (Memory, GC, File System, Other), Alerts, Issues, Logger - each item with its colored score and the value behind it")
+
+Next to these counters, **Requests** and **Pending** show the work an instance is doing, taken from its
+`workloads` endpoint: web requests, and any other workload (jobs, messages) the service registers. **Requests**
+counts what is **active / finished / failed or rejected** (the last two since startup) and **Pending** what is
+**waiting / queued**: started but waiting to continue, and not started because there is no free worker. The
+application group title shows the sum over its instances. Hovering a row explains the order of the values and
+lists them per workload (on an instance) or per instance (on an application). A `-` means the metric is not
+available.
 
 When the fleet is large, the healthy instances are mostly noise. The toolbar of the Applications list gets an
 **All / Impacted / Faulty** filter on the health score. **Impacted** keeps instances in the warning (yellow)

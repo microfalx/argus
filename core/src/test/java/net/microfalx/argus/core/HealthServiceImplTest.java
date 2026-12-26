@@ -238,6 +238,25 @@ class HealthServiceImplTest {
         assertFalse(healthService.getListeners().contains(listener));
     }
 
+    @Test
+    void collectWorkloads() {
+        Workload workload = Workload.create("first", "First", Workload.Type.JOB).withActive(1);
+        WorkloadProvider provider = () -> List.of(workload);
+        WorkloadProvider duplicate = () -> List.of(workload.withActive(2));
+        WorkloadProvider failing = () -> {
+            throw new IllegalStateException("Expected");
+        };
+        healthService.register(failing);
+        healthService.register(provider);
+        healthService.register(duplicate);
+        assertEquals(1, healthService.getWorkloads().size());
+        assertEquals(1, healthService.getWorkloads().iterator().next().getActive().orElseThrow());
+
+        healthService.unregister(provider);
+        healthService.unregister(duplicate);
+        assertTrue(healthService.getWorkloads().isEmpty());
+    }
+
     private void updateAndNotify() {
         healthService.updateHealth();
         healthService.notifyListeners();

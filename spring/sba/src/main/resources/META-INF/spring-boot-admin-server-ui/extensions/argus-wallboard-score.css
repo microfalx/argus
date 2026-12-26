@@ -85,8 +85,8 @@
   margin-left: 0.75rem;
 }
 
-/* Per-instance row: "Warnings: a/b/c/d" over "Errors: a/b/c/d" log counts, separated by a thin gray line,
-   before the Health badge. The counts keep the colors from the logger reportHtml (one per window). */
+/* Instance rows and service title: "Warnings: a/b/c/d" over "Errors: a/b/c/d" log counts, separated by a thin gray
+   line, before the Health badge. The counts keep the colors from the logger reportHtml (one per window). */
 .argus-logs-badge {
   display: inline-grid;
   grid-template-columns: auto auto;
@@ -180,87 +180,78 @@
 }
 
 /* Applications list: "Issues: n  Alerts: m" pending counts (argus-spring-actuator "issues"/"alerts"
-   health indicators), placed before the logs badge on instance rows and before the Health badge on
-   the service title (where it is a sum over the instances). Each count links to the matching tab. */
+   health indicators), placed between the logs badge and the Health badge on both the instance rows and the
+   service title (where it is a sum over the instances). Stacked and separated like the logs badge. Each count
+   links to the matching tab. */
 .argus-pending-badge {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.4em;
-  font-size: 0.8125rem;
+  margin-left: 0.75rem;
+  font-size: 0.75rem;
   font-weight: 400;
+  line-height: 1.2;
   white-space: nowrap;
   vertical-align: middle;
 }
 
-/* Each type is a row; on the service title its cells simply join the flex line. */
+/* Each type is a row, which lends its two cells to the badge grid. */
 .argus-pending-row {
   display: contents;
 }
 
-/* Instance rows: "Issues: n" over "Alerts: m", stacked and separated like the logs badge, with
-   slimmer pills so the two rows fit the row height. The service title stays in line. */
-.argus-pending-badge--inline {
-  display: inline-grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 0;
-  margin-left: 0.75rem;
-  font-size: 0.75rem;
-  line-height: 1.2;
-}
-
-.argus-pending-badge--inline .argus-pending-label {
-  padding-right: 0.4em;
-}
-
-.argus-pending-badge--inline .argus-pending-row + .argus-pending-row > * {
+.argus-pending-row + .argus-pending-row > * {
   border-top: 1px solid #e3e5e9;
   padding-top: 0.1rem;
 }
 
-.argus-pending-badge--inline .argus-pending-row:first-child > * {
+.argus-pending-row:first-child > * {
   padding-bottom: 0.1rem;
 }
 
-/* On the service title the cell is just a wrapper around the pill. */
 .argus-pending-cell {
-  display: inline-flex;
-}
-
-.argus-pending-badge--inline .argus-pending-cell {
   display: block;
 }
 
-/* Slimmer pills get proportionally smaller corners, or the full-size radius makes them look round. */
-.argus-pending-badge--inline .argus-pending-pill {
-  padding: 0 0.45em;
-  line-height: 1.25;
-  border-radius: 0.25rem;
-}
-
-/* On the service title the first badge takes the flush-right spot... */
+/* Service title: the badges are "Requests"/"Pending" (looks like the logs badge), logs, pending Issues/Alerts, then
+   Health, any of them can be missing. The first one takes the flush-right spot... */
+.argus-workload-badge--title,
+.argus-logs-badge--title,
 .argus-pending-badge--title {
   margin-left: auto;
+  text-align: left;
 }
 
-/* ...and the Health badge follows it instead of claiming free space of its own. */
-.argus-pending-badge--title + .argus-health-badge--title {
+/* ...and the others follow it instead of claiming free space of their own. */
+.argus-workload-badge--title ~ .argus-logs-badge--title,
+.argus-logs-badge--title ~ .argus-pending-badge--title,
+.argus-workload-badge--title ~ .argus-pending-badge--title,
+.argus-logs-badge--title ~ .argus-health-badge--title,
+.argus-workload-badge--title ~ .argus-health-badge--title,
+.argus-pending-badge--title ~ .argus-health-badge--title {
   margin-left: 0.75rem;
+}
+
+/* SBA gives the instance URL a fixed 26.5rem column; let it shrink on narrower screens, or the badges push the
+   actions out of the panel. */
+@media (min-width: 768px) and (max-width: 1440px) {
+  .instance-item-information:has(~ .argus-workload-badge) {
+    grid-template-columns: minmax(14rem, 26.5rem) 1fr;
+  }
 }
 
 .argus-pending-label {
   opacity: 0.7;
+  padding-right: 0.4em;
 }
 
-.argus-pending-badge--title .argus-pending-row + .argus-pending-row > .argus-pending-label {
-  margin-left: 0.5em;
-}
-
+/* Slim, so the two rows fit the row height; the corners are proportional, or the pills look round. */
 .argus-pending-pill {
   display: inline-block;
   min-width: 1.6em;
-  padding: 0.05em 0.55em;
-  border-radius: 0.5rem;
+  padding: 0 0.45em;
+  border-radius: 0.25rem;
+  line-height: 1.25;
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;

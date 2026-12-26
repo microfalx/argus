@@ -6,7 +6,8 @@
  * "VM Report" actions (when the instance exposes the "diagnostics" endpoint, see argus-diagnostics.js) which collect
  * one and show it in the same kind of dialog. The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
- * "Issues"/"Alerts" instance tabs registered by argus-issues.js, and its toolbar gets an
+ * "Issues"/"Alerts" instance tabs registered by argus-issues.js, the Warnings/Errors logged (same) and the
+ * requests processed and pending (same, from the "workloads" endpoint), and its toolbar gets an
  * "All | Impacted | Faulty" filter on the health score range. Loaded automatically by SBA
  * because it lives under META-INF/spring-boot-admin-server-ui/extensions/ (see UiExtensionsScanner).
  *
@@ -63,11 +64,89 @@
     var warnings = logger.warnings && logger.warnings.reportHtml;
     var errors = logger.errors && logger.errors.reportHtml;
     if (typeof warnings !== 'string' && typeof errors !== 'string') return null;
-    var windows = Array.isArray(logger.windows) && logger.windows.length > 0 ? logger.windows : ['startup', '5m', '1h', '24h'];
     return {
       warnings: typeof warnings === 'string' ? warnings : null,
       errors: typeof errors === 'string' ? errors : null,
+      windows: logWindows(logger).join(', '),
+      warningLines: [],
+      errorLines: [],
+    };
+  }
+
+  function logWindows(logger) {
+    return Array.isArray(logger.windows) && logger.windows.length > 0 ? logger.windows : ['startup', '5m', '1h', '24h'];
+  }
+
+  // The colored counts of a reportHtml, one element per window; empty when it does not have that shape.
+  function logCountElements(html, windows) {
+    var template = document.createElement('template');
+    template.innerHTML = typeof html === 'string' ? html : '';
+    var elements = Array.prototype.slice.call(template.content.children);
+    return elements.length === windows.length ? elements : [];
+  }
+
+  // Sum of one severity ("warnings" or "errors") across instances, per window, as { html, lines }. The thresholds
+  // behind the colors apply to one instance, so a sum takes the color of the instance with the highest count, which is
+  // also the worst one in that window.
+  function sumLogs(instances, severity, windows) {
+    var totals = windows.map(function () {
+      return { count: 0, highest: -1, element: null };
+    });
+    var lines = [];
+    instances.forEach(function (instance) {
+      var logger = data().healthDetails(instance, 'logger');
+      var counts = logger && logger[severity];
+      if (!counts) return;
+      var instanceWindows = logWindows(logger);
+      var elements = logCountElements(counts.reportHtml, instanceWindows);
+      var values = windows.map(function (window, index) {
+        var count = counts[window];
+        if (!isNumber(count)) return '-';
+        var total = totals[index];
+        total.count += count;
+        if (count > total.highest) {
+          total.highest = count;
+          total.element = elements[instanceWindows.indexOf(window)] || null;
+        }
+        return count.toLocaleString();
+      });
+      lines.push(instanceName(instance) + ': ' + values.join(' / '));
+    });
+    if (lines.length === 0) return null;
+    var html = totals.map(function (total) {
+      var element = document.createElement('span');
+      if (total.element) {
+        element.style.color = total.element.style.color;
+        element.style.fontWeight = total.element.style.fontWeight;
+      }
+      element.textContent = formatCount(total.highest < 0 ? null : total.count);
+      return element.outerHTML;
+    });
+    return { html: html.join('/'), lines: lines };
+  }
+
+  // Warning/error counts of a service: the ones of its instance when only one reports them, otherwise the sums.
+  function aggregateLogs(instances) {
+    var reporting = instances.filter(function (instance) {
+      return extractLogs(instance) !== null;
+    });
+    if (reporting.length === 0) return null;
+    if (reporting.length === 1) return extractLogs(reporting[0]);
+    // Every window known by at least one instance; instances can run different versions.
+    var windows = [];
+    reporting.forEach(function (instance) {
+      logWindows(data().healthDetails(instance, 'logger')).forEach(function (window) {
+        if (windows.indexOf(window) === -1) windows.push(window);
+      });
+    });
+    var warnings = sumLogs(reporting, 'warnings', windows);
+    var errors = sumLogs(reporting, 'errors', windows);
+    return {
+      warnings: warnings && warnings.html,
+      errors: errors && errors.html,
       windows: windows.join(', '),
+      warningLines: warnings ? warnings.lines : [],
+      errorLines: errors ? errors.lines : [],
     };
   }
 
@@ -319,6 +398,145 @@
     }
   }
 
+  // The metrics of a workload (net.microfalx.argus.api.Workload) which are added up; the ones a workload does
+  // not support are missing from the response.
+  var WORKLOAD_METRICS = ['active', 'waiting', 'queued', 'completed', 'failed', 'rejected'];
+
+  function sumWorkloads(items) {
+    var sum = {};
+    WORKLOAD_METRICS.forEach(function (metric) {
+      items.forEach(function (item) {
+        if (item && isNumber(item[metric])) sum[metric] = (sum[metric] || 0) + item[metric];
+      });
+    });
+    return sum;
+  }
+
+  // Sum of the workloads of one instance, with a tooltip line per workload; null when it does not report any.
+  function extractWorkload(instance) {
+    var workloads = data().workloads(instance);
+    if (!workloads || workloads.length === 0) return null;
+    return {
+      sum: sumWorkloads(workloads),
+      lines: workloads.map(function (workload) {
+        return { name: workload.name || workload.id, sum: sumWorkloads([workload]) };
+      }),
+    };
+  }
+
+  // Sum across the instances of a service, with a tooltip line per instance.
+  function aggregateWorkload(instances) {
+    var lines = [];
+    instances.forEach(function (instance) {
+      var workload = extractWorkload(instance);
+      if (workload) lines.push({ name: instanceName(instance), sum: workload.sum });
+    });
+    if (lines.length === 0) return null;
+    return {
+      sum: sumWorkloads(
+        lines.map(function (line) {
+          return line.sum;
+        }),
+      ),
+      lines: lines,
+    };
+  }
+
+  function sumOf(sum, metrics) {
+    var known = metrics.filter(function (metric) {
+      return isNumber(sum[metric]);
+    });
+    if (known.length === 0) return null;
+    return known.reduce(function (total, metric) {
+      return total + sum[metric];
+    }, 0);
+  }
+
+  // Each row shows its values separated by "/", like the log counts.
+  var WORKLOAD_ROWS = [
+    {
+      label: 'Requests',
+      values: [
+        { label: 'active', metrics: ['active'] },
+        { label: 'total', metrics: ['completed', 'failed', 'rejected'] },
+        { label: 'failed', metrics: ['failed', 'rejected'] },
+      ],
+      description: 'processed now / finished since startup / failed or rejected since startup',
+    },
+    {
+      label: 'Pending',
+      values: [
+        { label: 'waiting', metrics: ['waiting'] },
+        { label: 'queued', metrics: ['queued'] },
+      ],
+      description: 'started, waiting to continue / queued, not started yet',
+    },
+  ];
+
+  // 950, 12.3K, 4.5M: the totals only grow, the exact values are in the tooltip.
+  function formatCount(value) {
+    if (value === null) return '-';
+    var units = ['', 'K', 'M', 'B', 'T'];
+    var index = 0;
+    while (value >= 1000 && index < units.length - 1) {
+      value /= 1000;
+      index++;
+    }
+    // Truncated, so 999,999 is 999K and not 1000K.
+    return (index === 0 || value >= 100 ? Math.floor(value) : Math.floor(value * 10) / 10) + units[index];
+  }
+
+  function workloadRowTooltip(row, workload) {
+    var lines = workload.lines.map(function (line) {
+      var values = row.values.map(function (value) {
+        var count = sumOf(line.sum, value.metrics);
+        return (count === null ? '-' : count.toLocaleString()) + ' ' + value.label;
+      });
+      return line.name + ': ' + values.join(', ');
+    });
+    return row.label + ': ' + row.description + '\n\n' + lines.join('\n');
+  }
+
+  // "Requests: active / total / failed" over "Pending: waiting / queued", stacked like the logs badge on both the
+  // instance rows and the service title (where it is a sum over the instances).
+  function upsertWorkloadBadge(existing, workload, variant, insertNew) {
+    if (!workload) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    var sig = JSON.stringify(workload);
+    if (existing && existing.dataset.sig === sig) return;
+
+    var badge = document.createElement('p');
+    badge.className = 'argus-logs-badge argus-workload-badge argus-workload-badge--' + variant + ' is-muted';
+    badge.dataset.sig = sig;
+    WORKLOAD_ROWS.forEach(function (definition) {
+      var row = document.createElement('span');
+      row.className = 'argus-logs-row';
+      var label = document.createElement('span');
+      label.className = 'argus-logs-label';
+      label.textContent = definition.label + ':';
+      row.appendChild(label);
+      var value = document.createElement('span');
+      value.className = 'argus-logs-value';
+      value.title = workloadRowTooltip(definition, workload);
+      value.textContent = definition.values
+        .map(function (item) {
+          return formatCount(sumOf(workload.sum, item.metrics));
+        })
+        .join(' / ');
+      row.appendChild(value);
+      badge.appendChild(row);
+    });
+
+    if (existing) {
+      existing.replaceWith(badge);
+    } else {
+      insertNew(badge);
+    }
+  }
+
   // Count/severity of one type for one instance; null when the instance does not report it (offline,
   // or no such indicator), a zero count when everything is acknowledged.
   function extractPending(instance, type) {
@@ -393,7 +611,7 @@
     PENDING_TYPES.forEach(function (type) {
       var pending = pendingByType[type.key];
       if (!pending) return;
-      // A row per type: stacked into a grid on instance rows, laid out in line on the service title.
+      // A row per type, stacked into a grid.
       var row = document.createElement('span');
       row.className = 'argus-pending-row';
       var label = document.createElement('span');
@@ -528,7 +746,7 @@
     }
   }
 
-  function appendLogCount(badge, label, html, windows) {
+  function appendLogCount(badge, label, html, windows, lines) {
     if (html === null) return;
     var row = document.createElement('span');
     row.className = 'argus-logs-row';
@@ -538,36 +756,34 @@
     row.appendChild(labelEl);
     var value = document.createElement('span');
     value.className = 'argus-logs-value';
-    value.title = label + ' logged, in order: ' + windows;
+    value.title = label + ' logged, in order: ' + windows + (lines.length > 0 ? '\n\n' + lines.join('\n') : '');
     // Rendered by the monitored application, same as the health reportHtml.
     value.innerHTML = html;
     row.appendChild(value);
     badge.appendChild(row);
   }
 
-  // "Warnings: a/b/c/d" over "Errors: a/b/c/d" on an instance row, placed after its memory badge (if any)
-  // and before its pending Issues/Alerts and Health badges.
-  function upsertLogsBadge(info, logs) {
-    var existing = info.parentNode.querySelector(':scope > .argus-logs-badge');
+  // "Warnings: a/b/c/d" over "Errors: a/b/c/d" on both the instance rows and the service title (where it is a sum
+  // over the instances).
+  function upsertLogsBadge(existing, logs, variant, insertNew) {
     if (!logs) {
       if (existing) existing.remove();
       return;
     }
 
-    var sig = (logs.warnings || '') + '|' + (logs.errors || '') + '|' + logs.windows;
+    var sig = JSON.stringify(logs);
     if (existing && existing.dataset.sig === sig) return;
 
     var badge = document.createElement('p');
-    badge.className = 'argus-logs-badge is-muted';
+    badge.className = 'argus-logs-badge argus-logs-badge--' + variant + ' is-muted';
     badge.dataset.sig = sig;
-    appendLogCount(badge, 'Warnings', logs.warnings, logs.windows);
-    appendLogCount(badge, 'Errors', logs.errors, logs.windows);
+    appendLogCount(badge, 'Warnings', logs.warnings, logs.windows, logs.warningLines);
+    appendLogCount(badge, 'Errors', logs.errors, logs.windows, logs.errorLines);
 
     if (existing) {
       existing.replaceWith(badge);
     } else {
-      var previous = info.parentNode.querySelector(':scope > .argus-memory-badge');
-      (previous || info).insertAdjacentElement('afterend', badge);
+      insertNew(badge);
     }
   }
 
@@ -1082,9 +1298,13 @@
     var statsByInstanceId = {};
     var hasReportByInstanceId = {};
     var logsByInstanceId = {};
+    var logsByName = {};
+    var workloadByName = {};
     var pendingByName = {};
     var pendingByInstanceId = {};
     applications.forEach(function (application) {
+      logsByName[application.name] = aggregateLogs(application.instances || []);
+      workloadByName[application.name] = aggregateWorkload(application.instances || []);
       pendingByName[application.name] = pendingOf(application.instances || [], true);
       (application.instances || []).forEach(function (instance) {
         pendingByInstanceId[instance.id] = pendingOf([instance], false);
@@ -1116,7 +1336,32 @@
       var instances = panelInstances(applications, panel.id);
       if (instances) setHidden(panel, !instances.some(instanceMatchesFilter));
 
-      // Order within the title: pending Issues/Alerts (sum over instances), then Health.
+      // Order within the title, same as on the instance rows: workload, logs, pending Issues/Alerts (all a sum over
+      // instances), then Health.
+      upsertWorkloadBadge(
+        button.querySelector(':scope > .argus-workload-badge'),
+        workloadByName[panel.id] || null,
+        'title',
+        function (badge) {
+          var next =
+            button.querySelector(':scope > .argus-logs-badge') ||
+            button.querySelector(':scope > .argus-pending-badge') ||
+            button.querySelector(':scope > .argus-health-badge');
+          button.insertBefore(badge, next);
+        },
+      );
+
+      upsertLogsBadge(
+        button.querySelector(':scope > .argus-logs-badge:not(.argus-workload-badge)'),
+        logsByName[panel.id] || null,
+        'title',
+        function (badge) {
+          var next =
+            button.querySelector(':scope > .argus-pending-badge') || button.querySelector(':scope > .argus-health-badge');
+          button.insertBefore(badge, next);
+        },
+      );
+
       upsertPendingBadge(
         button.querySelector(':scope > .argus-pending-badge'),
         pendingByName[panel.id] || {},
@@ -1146,11 +1391,31 @@
       if (!info) return;
       shortenInstanceUrl(info);
 
-      // Order after the instance info: memory badge, logs badge, then the count pills kept together (pending
+      // Order after the instance info: memory badge, workload badge, logs badge, then the count pills kept together (pending
       // Issues/Alerts badge, then Health badge last, next to the instance actions).
       upsertMemoryBadge(info, extractMemory(instance));
 
-      upsertLogsBadge(info, logsByInstanceId[instanceId] || null);
+      upsertWorkloadBadge(
+        info.parentNode.querySelector(':scope > .argus-workload-badge'),
+        instance ? extractWorkload(instance) : null,
+        'inline',
+        function (badge) {
+          var previous = info.parentNode.querySelector(':scope > .argus-memory-badge');
+          (previous || info).insertAdjacentElement('afterend', badge);
+        },
+      );
+
+      upsertLogsBadge(
+        info.parentNode.querySelector(':scope > .argus-logs-badge:not(.argus-workload-badge)'),
+        logsByInstanceId[instanceId] || null,
+        'inline',
+        function (badge) {
+          var previous =
+            info.parentNode.querySelector(':scope > .argus-workload-badge') ||
+            info.parentNode.querySelector(':scope > .argus-memory-badge');
+          (previous || info).insertAdjacentElement('afterend', badge);
+        },
+      );
 
       upsertPendingBadge(
         info.parentNode.querySelector(':scope > .argus-pending-badge'),
@@ -1158,7 +1423,8 @@
         'inline',
         function (badge) {
           var previous =
-            info.parentNode.querySelector(':scope > .argus-logs-badge') ||
+            info.parentNode.querySelector(':scope > .argus-logs-badge:not(.argus-workload-badge)') ||
+            info.parentNode.querySelector(':scope > .argus-workload-badge') ||
             info.parentNode.querySelector(':scope > .argus-memory-badge');
           (previous || info).insertAdjacentElement('afterend', badge);
         },
@@ -1170,7 +1436,8 @@
       upsertBadge(existing, stats, 'inline', function (badge) {
         var previous =
           info.parentNode.querySelector(':scope > .argus-pending-badge') ||
-          info.parentNode.querySelector(':scope > .argus-logs-badge') ||
+          info.parentNode.querySelector(':scope > .argus-logs-badge:not(.argus-workload-badge)') ||
+          info.parentNode.querySelector(':scope > .argus-workload-badge') ||
           info.parentNode.querySelector(':scope > .argus-memory-badge');
         (previous || info).insertAdjacentElement('afterend', badge);
       });
