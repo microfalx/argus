@@ -128,6 +128,25 @@ public final class Workload extends NamedIdentityAware<String> {
     }
 
     /**
+     * Returns the value of a metric.
+     *
+     * @param metric the metric
+     * @return the value, empty if the metric is not supported
+     */
+    public OptionalLong getValue(Metric metric) {
+        requireNonNull(metric);
+        Number value = switch (metric) {
+            case ACTIVE -> active;
+            case WAITING -> waiting;
+            case QUEUED -> queued;
+            case COMPLETED -> completed;
+            case FAILED -> failed;
+            case REJECTED -> rejected;
+        };
+        return value != null ? OptionalLong.of(value.longValue()) : OptionalLong.empty();
+    }
+
+    /**
      * Returns the number of units of work accepted, but not finished: active, waiting and queued.
      *
      * @return a positive integer
@@ -214,6 +233,29 @@ public final class Workload extends NamedIdentityAware<String> {
 
     private static OptionalLong toOptional(Long value) {
         return value != null ? OptionalLong.of(value) : OptionalLong.empty();
+    }
+
+    /**
+     * An enum which provides the metrics which change while the work is performed.
+     */
+    @Getter
+    public enum Metric {
+
+        ACTIVE(false),
+        WAITING(false),
+        QUEUED(false),
+        COMPLETED(true),
+        FAILED(true),
+        REJECTED(true);
+
+        /**
+         * Indicates whether the metric is a counter which only grows, instead of a gauge.
+         */
+        private final boolean cumulative;
+
+        Metric(boolean cumulative) {
+            this.cumulative = cumulative;
+        }
     }
 
     /**

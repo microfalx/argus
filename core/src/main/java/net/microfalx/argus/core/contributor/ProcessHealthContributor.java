@@ -35,7 +35,7 @@ public class ProcessHealthContributor extends AbstractHealthContributor {
     private final static String CPU_GROUP = "CPU";
     private final static String MEMORY_GROUP = "Memory";
 
-    private final Duration averageInterval = Duration.ofMinutes(5);
+    private final Duration averageInterval = Health.METRICS_WINDOW;
 
     private final MutableStatisticalSummary cpuSummary = new TimeWindowStatisticalSummary(averageInterval);
     private final MutableStatisticalSummary memorySummary = new TimeWindowStatisticalSummary(averageInterval);

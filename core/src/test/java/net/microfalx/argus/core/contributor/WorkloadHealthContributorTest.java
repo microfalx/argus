@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WorkloadHealthContributorTest {
 
-    private static final Duration INTERVAL = Duration.ofMinutes(5);
+    private static final Duration INTERVAL = Health.METRICS_WINDOW;
     private static final Workload WORKLOAD = Workload.create("test", "Test", Workload.Type.WEB);
 
     private final WorkloadHealthContributor contributor = new WorkloadHealthContributor();

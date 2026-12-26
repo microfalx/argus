@@ -264,7 +264,7 @@ public final class Failure {
             }
             FAILURE_BY_TYPE_WARN.count(typeName);
             FAILURE_BY_EXCEPTION_WARN.count(exceptionClassName);
-            increment(typeWarningsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary()));
+            increment(typeWarningsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW)));
         } else {
             getCounts(type).incrementErrorCount(rootThrowable);
             if (exceptionClass != null) {
@@ -272,7 +272,7 @@ public final class Failure {
             }
             FAILURE_BY_TYPE_ERROR.count(typeName);
             FAILURE_BY_EXCEPTION_ERROR.count(exceptionClassName);
-            increment(typeErrorsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary()));
+            increment(typeErrorsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW)));
         }
     }
 

@@ -71,6 +71,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     private final Collection<WorkloadProvider> registeredWorkloadProviders = new CopyOnWriteArraySet<>();
     private final Collection<WorkloadProvider> classPathWorkloadProviders = new CopyOnWriteArraySet<>();
+    private final WorkloadTracker workloadTracker = new WorkloadTracker(Health.METRICS_WINDOW);
 
     private final Set<Resource.Type> unhealthyResources = ConcurrentHashMap.newKeySet();
 
@@ -158,7 +159,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         requireNonNull(service);
         requireNonNull(metric);
         String key = service.getClass().getName() + "." + metric.name();
-        return serviceTrends.computeIfAbsent(key, k -> new TimeWindowStatisticalSummary());
+        return serviceTrends.computeIfAbsent(key, k -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW));
     }
 
     @Override
@@ -274,6 +275,13 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         collectWorkloads(classPathWorkloadProviders, workloads);
         collectWorkloads(registeredWorkloadProviders, workloads);
         return immutableCollection(workloads.values());
+    }
+
+    @Override
+    public TrendStatisticalSummary getTrend(Workload workload, Workload.Metric metric) {
+        requireNonNull(workload);
+        requireNonNull(metric);
+        return workloadTracker.getTrend(workload, metric);
     }
 
     @Override
@@ -438,6 +446,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
     private void registerTasks() {
         getThreadPool().schedule(new MaintenanceTask(), Trigger.fixedDelay(ofMinutes(15)));
         getThreadPool().schedule(new ScrapeTask(), Trigger.fixedDelay(COLLECTION_INTERVAL));
+        getThreadPool().schedule(this::updateWorkloads, Trigger.fixedDelay(COLLECTION_INTERVAL));
         getThreadPool().schedule(new ResourceCleanupTask(), Trigger.fixedDelay(COLLECTION_INTERVAL.multipliedBy(2)));
         getThreadPool().schedule(new ServiceStatisticsWorker(), Trigger.fixedDelay(ofSeconds(60)));
         getThreadPool().schedule(new IssuesTask(), Trigger.fixedDelay(ofMinutes(5)));
@@ -558,6 +567,15 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
                 return Optional.empty();
             }
         });
+    }
+
+    /**
+     * Samples the workloads.
+     * <p>
+     * It has its own schedule, since the statistics hold a number of samples calculated from the time between them.
+     */
+    void updateWorkloads() {
+        METRICS.time("Update Workloads", t -> workloadTracker.update(getWorkloads()));
     }
 
     void updateMetrics() {

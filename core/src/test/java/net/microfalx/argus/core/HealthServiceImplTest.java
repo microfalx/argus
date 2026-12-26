@@ -56,7 +56,7 @@ class HealthServiceImplTest {
 
     @Test
     void checkRegisteredTasks() {
-        verify(threadPool, times(6)).schedule(any(Runnable.class), any(Trigger.class));
+        verify(threadPool, times(7)).schedule(any(Runnable.class), any(Trigger.class));
     }
 
     @Test
@@ -255,6 +255,20 @@ class HealthServiceImplTest {
         healthService.unregister(provider);
         healthService.unregister(duplicate);
         assertTrue(healthService.getWorkloads().isEmpty());
+    }
+
+    @Test
+    void workloadTrends() {
+        Workload workload = Workload.create("trend", "Trend", Workload.Type.JOB);
+        AtomicInteger completed = new AtomicInteger(100);
+        healthService.register((WorkloadProvider) () -> List.of(workload.withActive(2).withCompleted(completed.get())));
+        healthService.updateWorkloads();
+        completed.set(105);
+        healthService.updateWorkloads();
+
+        assertEquals(105, healthService.getWorkloads().iterator().next().getCompleted().orElseThrow());
+        assertEquals(5, healthService.getTrend(workload, Workload.Metric.COMPLETED).getSum());
+        assertEquals(2, healthService.getTrend(workload, Workload.Metric.ACTIVE).getMean());
     }
 
     private void updateAndNotify() {

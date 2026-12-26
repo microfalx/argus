@@ -5,10 +5,12 @@ import lombok.Getter;
 import lombok.ToString;
 import net.microfalx.lang.*;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
+import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.util.*;
@@ -68,6 +70,11 @@ public final class Health extends IdentityAware<String> implements Timestampable
     public static final float ERROR = 4;
     public static final float BAD = 2f;
     public static final float WITH_ISSUES = 6.5f;
+
+    /**
+     * The time window over which the metrics are summarized.
+     */
+    public static final Duration METRICS_WINDOW = Duration.ofMinutes(5);
 
     private static final int DEFAULT_WORSE_ITEMS = 3;
 
@@ -139,7 +146,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
      */
     public TrendStatisticalSummary getTrend() {
         if (trend == null) {
-            trend = TrendStatisticalSummary.create();
+            trend = new TimeWindowStatisticalSummary(METRICS_WINDOW);
             ((MutableStatisticalSummary) trend).add(getScore());
         }
         return trend;
@@ -807,7 +814,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
          */
         public TrendStatisticalSummary getTrend() {
             if (trend == null) {
-                trend = TrendStatisticalSummary.create();
+                trend = new TimeWindowStatisticalSummary(METRICS_WINDOW);
                 ((MutableStatisticalSummary) trend).add(getScore());
             }
             return trend;
@@ -1179,7 +1186,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
          */
         public TrendStatisticalSummary getTrend() {
             if (trend == null) {
-                trend = TrendStatisticalSummary.create();
+                trend = new TimeWindowStatisticalSummary(METRICS_WINDOW);
                 ((MutableStatisticalSummary) trend).add(getScore());
             }
             return trend;

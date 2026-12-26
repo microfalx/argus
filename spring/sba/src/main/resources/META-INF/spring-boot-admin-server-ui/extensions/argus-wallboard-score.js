@@ -7,7 +7,7 @@
  * one and show it in the same kind of dialog. The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
  * "Issues"/"Alerts" instance tabs registered by argus-issues.js, the Warnings/Errors logged (same) and the
- * requests processed and pending (same, from the "workloads" endpoint), and its toolbar gets an
+ * requests processed and pending over the last 5 minutes (same, from the "workloads" endpoint), and its toolbar gets an
  * "All | Impacted | Faulty" filter on the health score range. Loaded automatically by SBA
  * because it lives under META-INF/spring-boot-admin-server-ui/extensions/ (see UiExtensionsScanner).
  *
@@ -402,7 +402,7 @@
   // not support are missing from the response.
   var WORKLOAD_METRICS = ['active', 'waiting', 'queued', 'completed', 'failed', 'rejected'];
 
-  function sumWorkloads(items) {
+  function sumMetrics(items) {
     var sum = {};
     WORKLOAD_METRICS.forEach(function (metric) {
       items.forEach(function (item) {
@@ -412,16 +412,35 @@
     return sum;
   }
 
+  // The metrics over the last 5 minutes (work in flight is an average) and the current ones (work in flight now, work
+  // finished since startup).
+  function workloadMetrics(workload) {
+    return { last5m: sumMetrics([workload.last5m]), current: sumMetrics([workload]) };
+  }
+
+  function sumLines(lines) {
+    return {
+      last5m: sumMetrics(
+        lines.map(function (line) {
+          return line.sum.last5m;
+        }),
+      ),
+      current: sumMetrics(
+        lines.map(function (line) {
+          return line.sum.current;
+        }),
+      ),
+    };
+  }
+
   // Sum of the workloads of one instance, with a tooltip line per workload; null when it does not report any.
   function extractWorkload(instance) {
     var workloads = data().workloads(instance);
     if (!workloads || workloads.length === 0) return null;
-    return {
-      sum: sumWorkloads(workloads),
-      lines: workloads.map(function (workload) {
-        return { name: workload.name || workload.id, sum: sumWorkloads([workload]) };
-      }),
-    };
+    var lines = workloads.map(function (workload) {
+      return { name: workload.name || workload.id, sum: workloadMetrics(workload) };
+    });
+    return { sum: sumLines(lines), lines: lines };
   }
 
   // Sum across the instances of a service, with a tooltip line per instance.
@@ -432,14 +451,7 @@
       if (workload) lines.push({ name: instanceName(instance), sum: workload.sum });
     });
     if (lines.length === 0) return null;
-    return {
-      sum: sumWorkloads(
-        lines.map(function (line) {
-          return line.sum;
-        }),
-      ),
-      lines: lines,
-    };
+    return { sum: sumLines(lines), lines: lines };
   }
 
   function sumOf(sum, metrics) {
@@ -452,16 +464,18 @@
     }, 0);
   }
 
-  // Each row shows its values separated by "/", like the log counts.
+  // Each row shows its values over the last 5 minutes separated by "/", like the log counts. The tooltip also has the
+  // current ones, introduced by currentLabel.
   var WORKLOAD_ROWS = [
     {
       label: 'Requests',
       values: [
-        { label: 'active', metrics: ['active'] },
+        { label: 'active', currentLabel: 'active now', metrics: ['active'] },
         { label: 'total', metrics: ['completed', 'failed', 'rejected'] },
         { label: 'failed', metrics: ['failed', 'rejected'] },
       ],
-      description: 'processed now / finished since startup / failed or rejected since startup',
+      description: 'active (average) / finished / failed or rejected, over the last 5 minutes',
+      currentLabel: 'Since startup',
     },
     {
       label: 'Pending',
@@ -469,13 +483,16 @@
         { label: 'waiting', metrics: ['waiting'] },
         { label: 'queued', metrics: ['queued'] },
       ],
-      description: 'started, waiting to continue / queued, not started yet',
+      description: 'started, waiting to continue / queued, not started yet (averages over the last 5 minutes)',
+      currentLabel: 'Now',
     },
   ];
 
-  // 950, 12.3K, 4.5M: the totals only grow, the exact values are in the tooltip.
+  // 0.4, 950, 12.3K, 4.5M: only the averages have decimals, the exact values are in the tooltip.
   function formatCount(value) {
     if (value === null) return '-';
+    if (value < 10) return String(Math.round(value * 10) / 10);
+    if (value < 1000) return String(Math.floor(value));
     var units = ['', 'K', 'M', 'B', 'T'];
     var index = 0;
     while (value >= 1000 && index < units.length - 1) {
@@ -483,18 +500,29 @@
       index++;
     }
     // Truncated, so 999,999 is 999K and not 1000K.
-    return (index === 0 || value >= 100 ? Math.floor(value) : Math.floor(value * 10) / 10) + units[index];
+    return (value >= 100 ? Math.floor(value) : Math.floor(value * 10) / 10) + units[index];
   }
 
   function workloadRowTooltip(row, workload) {
-    var lines = workload.lines.map(function (line) {
-      var values = row.values.map(function (value) {
-        var count = sumOf(line.sum, value.metrics);
-        return (count === null ? '-' : count.toLocaleString()) + ' ' + value.label;
-      });
-      return line.name + ': ' + values.join(', ');
+    function describe(sum, current) {
+      return row.values
+        .map(function (value) {
+          var count = sumOf(sum, value.metrics);
+          var text = count === null ? '-' : count.toLocaleString(undefined, { maximumFractionDigits: 1 });
+          return text + ' ' + ((current && value.currentLabel) || value.label);
+        })
+        .join(', ');
+    }
+    var lines = workload.lines.slice();
+    if (lines.length > 1) lines.unshift({ name: 'Total', sum: workload.sum });
+    var blocks = lines.map(function (line) {
+      return [
+        line.name,
+        '  Last 5m: ' + describe(line.sum.last5m, false),
+        '  ' + row.currentLabel + ': ' + describe(line.sum.current, true),
+      ].join('\n');
     });
-    return row.label + ': ' + row.description + '\n\n' + lines.join('\n');
+    return row.label + ': ' + row.description + '\n\n' + blocks.join('\n');
   }
 
   // "Requests: active / total / failed" over "Pending: waiting / queued", stacked like the logs badge on both the
@@ -523,7 +551,7 @@
       value.title = workloadRowTooltip(definition, workload);
       value.textContent = definition.values
         .map(function (item) {
-          return formatCount(sumOf(workload.sum, item.metrics));
+          return formatCount(sumOf(workload.sum.last5m, item.metrics));
         })
         .join(' / ');
       row.appendChild(value);

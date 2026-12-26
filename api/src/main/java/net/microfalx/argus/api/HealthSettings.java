@@ -24,9 +24,9 @@ public class HealthSettings {
     /**
      * The interval of data points to be used for health calculation.
      * <p>
-     * The default is 5 minutes.
+     * The default is {@link Health#METRICS_WINDOW}.
      */
-    private Duration healthInterval = Duration.ofMinutes(5);
+    private Duration healthInterval = Health.METRICS_WINDOW;
 
     /**
      * The secure token used to access the health report. If not set, the report is accessible

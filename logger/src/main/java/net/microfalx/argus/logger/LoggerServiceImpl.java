@@ -38,6 +38,12 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
 
     private static final Logger LOGGER = Logger.get(LoggerServiceImpl.class);
 
+    /**
+     * The buckets are aligned to the wall clock and the last one is still in progress, so they have to be much smaller
+     * than {@link Health#METRICS_WINDOW}, otherwise the count for the window drops to zero when a new bucket starts.
+     */
+    private static final Duration COUNTER_BUCKET = Duration.ofMinutes(1);
+
     @SizeOf private LoggerSettings settings = new LoggerSettings();
 
     @SizeOf private final LoggerManager loggerManager = new LoggerManager(this);
@@ -48,9 +54,9 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     private final Queue<LoggerEvent> queuedLogEvents = new ConcurrentLinkedQueue<>();
 
     private int warningsStartup;
-    private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(Duration.ofMinutes(5), Duration.ofHours(24));
+    private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24));
     private int errorsStartup;
-    private final CounterStatisticalSummary errorCounter = new CounterStatisticalSummary(Duration.ofMinutes(5), Duration.ofHours(24));
+    private final CounterStatisticalSummary errorCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24));
 
     private volatile Collection<LoggerListener> listeners = Collections.emptyList();
     private final Collection<LoggerListener> registeredListeners = new CopyOnWriteArraySet<>();
@@ -282,7 +288,7 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         synchronized (CounterStatisticalSummary.LOCK) {
             return new int[]{
                     level == Level.WARN ? warningsStartup : errorsStartup,
-                    Math.round(summary.getCount(Duration.ofMinutes(5))),
+                    Math.round(summary.getCount(Health.METRICS_WINDOW)),
                     Math.round(summary.getCount(Duration.ofHours(1))),
                     Math.round(summary.getCount(Duration.ofHours(24)))
             };

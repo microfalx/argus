@@ -50,11 +50,12 @@ see right away which component(s) brought the score down without leaving the app
 
 Next to these counters, **Requests** and **Pending** show the work an instance is doing, taken from its
 `workloads` endpoint: web requests, and any other workload (jobs, messages) the service registers. **Requests**
-counts what is **active / finished / failed or rejected** (the last two since startup) and **Pending** what is
-**waiting / queued**: started but waiting to continue, and not started because there is no free worker. The
-application group title shows the sum over its instances. Hovering a row explains the order of the values and
-lists them per workload (on an instance) or per instance (on an application). A `-` means the metric is not
-available.
+counts what is **active / finished / failed or rejected** and **Pending** what is **waiting / queued**: started but
+waiting to continue, and not started because there is no free worker. All of them are over the **last 5 minutes**,
+like the health score; active, waiting and queued are averages of samples taken every 30 seconds. The application
+group title shows the sum over its instances. Hovering a row explains the order of the values and lists them per
+workload (on an instance) or per instance (on an application), together with the whole picture: what is in flight now
+and what finished since startup. A `-` means the metric is not available (or not sampled yet, right after startup).
 
 When the fleet is large, the healthy instances are mostly noise. The toolbar of the Applications list gets an
 **All / Impacted / Faulty** filter on the health score. **Impacted** keeps instances in the warning (yellow)
