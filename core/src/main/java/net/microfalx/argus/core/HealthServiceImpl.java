@@ -8,7 +8,10 @@ import net.microfalx.jvm.ServerMetrics;
 import net.microfalx.jvm.VirtualMachineMetrics;
 import net.microfalx.jvm.model.Server;
 import net.microfalx.jvm.model.VirtualMachine;
-import net.microfalx.lang.*;
+import net.microfalx.lang.ClassUtils;
+import net.microfalx.lang.IdGenerator;
+import net.microfalx.lang.Initializable;
+import net.microfalx.lang.JvmUtils;
 import net.microfalx.lang.annotation.SizeOf;
 import net.microfalx.metrics.Batch;
 import net.microfalx.metrics.Metrics;
@@ -61,16 +64,16 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
      */
     static final Duration RESOURCE_RETENTION = COLLECTION_INTERVAL.multipliedBy(10);
 
-    private volatile Collection<HealthContributor> contributors = Collections.emptyList();
-    private final Collection<HealthContributor> registeredContributors = new CopyOnWriteArraySet<>();
-    private final Collection<HealthContributor> classPathContributors = new CopyOnWriteArraySet<>();
+    @SizeOf private volatile Collection<HealthContributor> contributors = Collections.emptyList();
+    @SizeOf private final Collection<HealthContributor> registeredContributors = new CopyOnWriteArraySet<>();
+    @SizeOf private final Collection<HealthContributor> classPathContributors = new CopyOnWriteArraySet<>();
 
-    private volatile Collection<HealthListener> listeners = Collections.emptyList();
-    private final Collection<HealthListener> registeredListeners = new CopyOnWriteArraySet<>();
-    private final Collection<HealthListener> classPathListeners = new CopyOnWriteArraySet<>();
+    @SizeOf private volatile Collection<HealthListener> listeners = Collections.emptyList();
+    @SizeOf private final Collection<HealthListener> registeredListeners = new CopyOnWriteArraySet<>();
+    @SizeOf private final Collection<HealthListener> classPathListeners = new CopyOnWriteArraySet<>();
 
-    private final Collection<WorkloadProvider> registeredWorkloadProviders = new CopyOnWriteArraySet<>();
-    private final Collection<WorkloadProvider> classPathWorkloadProviders = new CopyOnWriteArraySet<>();
+    @SizeOf private final Collection<WorkloadProvider> registeredWorkloadProviders = new CopyOnWriteArraySet<>();
+    @SizeOf private final Collection<WorkloadProvider> classPathWorkloadProviders = new CopyOnWriteArraySet<>();
     private final WorkloadTracker workloadTracker = new WorkloadTracker(Health.METRICS_WINDOW);
 
     private final Set<Resource.Type> unhealthyResources = ConcurrentHashMap.newKeySet();
