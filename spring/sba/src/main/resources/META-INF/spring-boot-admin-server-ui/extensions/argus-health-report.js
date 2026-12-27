@@ -1,6 +1,6 @@
 /*
  * Spring Boot Admin UI extension: adds a "Report" tab to the instance details page (in the
- * "Health" sidebar section, followed by Issues and Alerts from argus-issues.js) that embeds the application-specific dashboard from
+ * "Health" sidebar section, last, after the tabs of argus-issues.js and argus-diagnostics.js) that embeds the application-specific dashboard from
  * HealthHealthIndicator's "reportPath" detail in an iframe. The report is never loaded from the
  * instance itself: SBA pulls it and streams it back (InstanceReportProxy), so the browser needs
  * no access to the instance, and an SBA served over HTTPS can show the report of an HTTP one (which
@@ -157,7 +157,8 @@
         path: 'health-report',
         label: 'Report',
         group: HEALTH_GROUP,
-        order: 951,
+        // Last in the group (after the diagnostics in argus-diagnostics.js), so opening the section does not load it.
+        order: 960,
         component: HealthReportView,
         isEnabled: function (context) {
           return buildReportUrl(context.instance) !== null;
