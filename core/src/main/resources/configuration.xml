@@ -28,13 +28,13 @@
     </group>
 
     <group key="health.thresholds.jvm" name="JVM" section="Health Thresholds" description="Health thresholds for the JVM, each entry holds the warning and error threshold as '&lt;warn&gt;,&lt;error&gt;'">
-        <item key="memory.tenured" name="Tenured" separator="Memory" default="85%,95%" description="Thresholds for the tenured memory pool usage (%)"/>
-        <item key="memory.eden" name="Eden" default="85%,95%" description="Thresholds for the eden memory pool usage (%)"/>
+        <item key="memory.tenured" name="Tenured" separator="Memory" default="85%,95%" description="Thresholds for the Tenured memory pool usage (%)"/>
+        <item key="memory.eden" name="Eden" default="85%,95%" description="Thresholds for the Eden memory pool usage (%)"/>
         <item key="memory.metaspace" name="Metaspace" default="100%,100%" description="Thresholds for the metaspace usage (%)"/>
         <item key="memory.buffers" name="Buffers" default="100%,100%" description="Thresholds for the buffer pools usage (%)"/>
 
-        <item key="gc.eden" name="Eden" separator="GC" default="10ms,50ms" description="Thresholds for the eden collection duration (ms)"/>
-        <item key="gc.tenured" name="Tenured" default="50ms,100ms" description="Thresholds for the tenured collection duration (ms)"/>
+        <item key="gc.eden" name="Eden" separator="GC" default="20ms,80ms" description="Thresholds for the Eden collection duration (ms)"/>
+        <item key="gc.tenured" name="Tenured" default="50ms,150ms" description="Thresholds for the Tenured collection duration (ms)"/>
 
         <item key="filesystem.home" name="Home Directory" separator="File System" default="85%,95%" description="Thresholds for the file system usage of the home directory (%)"/>
         <item key="filesystem.variable" name="Variable Directory" default="85%,95%" description="Thresholds for the file system usage of the variable directory (%)"/>
