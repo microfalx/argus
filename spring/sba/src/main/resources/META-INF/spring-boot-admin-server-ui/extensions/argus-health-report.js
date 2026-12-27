@@ -1,11 +1,10 @@
 /*
  * Spring Boot Admin UI extension: adds a "Report" tab to the instance details page (in the
  * "Health" sidebar section, followed by Issues and Alerts from argus-issues.js) that embeds the application-specific dashboard from
- * HealthHealthIndicator's "reportPath" detail in an iframe, resolved against the instance's
- * own registration.serviceUrl (the base URL SBA's client told SBA to use for this app) rather
- * than the absolute "reportUrl" the monitored app computed for itself from the inbound health
- * check request - that can reflect an internal/proxy-side address instead of what a browser
- * should actually use.
+ * HealthHealthIndicator's "reportPath" detail in an iframe. The report is never loaded from the
+ * instance itself: SBA pulls it and streams it back (InstanceReportProxy), so the browser needs
+ * no access to the instance, and an SBA served over HTTPS can show the report of an HTTP one (which
+ * the browser would otherwise block as mixed content).
  *
  * Unlike the wallboard/applications badge overlay, this uses SBA's official extension point
  * (viewRegistry.addView) to register a real nested route under "instances", exactly like the
@@ -36,25 +35,15 @@
     return globalThis.ArgusInstanceData.reportPath(instance);
   }
 
-  function reportToken(instance) {
-    return globalThis.ArgusInstanceData.reportToken(instance);
-  }
-
   function healthReport(instance) {
     return globalThis.ArgusInstanceData.reportText(instance);
   }
 
+  // Relative to the <base> of the SBA page, like the calls to the instances, so it works under any context
+  // path or public URL. The server finds the location and the token of the report on its own.
   function buildReportUrl(instance) {
-    var path = reportPath(instance);
-    var base = instance && instance.registration && instance.registration.serviceUrl;
-    if (!path || !base) return null;
-    var url = base.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
-    var token = reportToken(instance);
-    if (token) {
-      url += (url.indexOf('?') > -1 ? '&' : '?') + 'token=' + encodeURIComponent(token);
-    }
-    url += (url.indexOf('?') > -1 ? '&' : '?') + 'navTheme=light&navCollapsed=true';
-    return url;
+    if (!instance || !reportPath(instance)) return null;
+    return 'argus/instances/' + encodeURIComponent(instance.id) + '/report?navTheme=light&navCollapsed=true';
   }
 
   // Spinner (SMIL-animated, so it needs no CSS that SBA's purged Tailwind build may lack)
@@ -142,6 +131,9 @@
             h('div', { class: 'external-view', style: 'height: 75vh; position: relative;' }, [
               h('iframe', {
                 src: url,
+                // Content of another application in the origin of the SBA: scripts only, no access to the SBA
+                // (also enforced by the response, see InstanceReportProxy).
+                sandbox: 'allow-scripts allow-popups allow-downloads',
                 onLoad: function () {
                   self.loadedUrl = url;
                 },

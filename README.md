@@ -717,7 +717,11 @@ Argus ships three layered Spring modules:
       Histogram** and **VM Report**, each shown in a dialog.
     * A "Health" section on each instance's detail page with Report, Alerts, Issues, Thread Dump, Memory
       Histogram and VM Report tabs; Report embeds the application's own HTML report in an iframe, using the
-      `reportPath` detail published by `HealthHealthIndicator`.
+      `reportPath` detail published by `HealthHealthIndicator`. The SBA server pulls the report from the application
+      and streams it to the browser (`/argus/instances/{id}/report`), so an SBA served over HTTPS can show the
+      reports of internal HTTP applications, which only the server needs to reach. The report is requested from the
+      service URL of the instance, or from its `report-base-url` metadata when the server cannot use that one, and
+      has to start within `spring.boot.admin.monitor.timeout.report` (`60s`).
     * Health events in the **Journal**: a server-side collector polls the `healthevents` endpoint of every
       instance (through SBA's own instance client, so with the same credentials) and the events show up as
       `HEALTH_DEGRADED` / `HEALTH_RECOVERED` entries next to the instance events, live and filterable by type;

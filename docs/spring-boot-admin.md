@@ -133,7 +133,8 @@ needs direct access to the monitored application.
 Once an operator has narrowed the problem down to one instance, the badges and the overview aren't enough to
 diagnose it — the "Health Report" tab closes that gap by embedding that instance's own Argus HTML report (the
 same report described above, with the full group/item breakdown, logs and environment) directly in SBA, without
-leaving the SBA UI or needing separate access to the monitored application.
+leaving the SBA UI or needing separate access to the monitored application: the SBA server pulls the report from the
+instance and streams it to the browser, so it works over HTTPS even when the instance is an internal HTTP application.
 
 The tab opens on the **Summary** fragment: one card per resource (here `Service` and `Server`), each with its
 score, the score of every group with a trend sparkline, and a **Worst Items** table naming the items responsible

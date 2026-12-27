@@ -1,2 +1,3 @@
 net.microfalx.argus.spring.sba.SbaAutoConfiguration
 net.microfalx.argus.spring.sba.InfoAutoConfiguration
+net.microfalx.argus.spring.sba.ReportAutoConfiguration

@@ -51,6 +51,13 @@
             <artifactId>spring-boot-admin-starter-server</artifactId>
         </dependency>
 
+        <!-- The SBA server can be reactive (default) or servlet-based (when the application adds this starter) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
         <dependency>
             <groupId>net.microfalx.argus</groupId>
             <artifactId>argus-core</artifactId>
