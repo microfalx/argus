@@ -19,9 +19,8 @@
  *   GET  actuator/{issues|alerts}        list             POST actuator/{issues|alerts}        acknowledge all
  *   GET  actuator/{issues|alerts}/{id}   one entry        POST actuator/{issues|alerts}/{id}   acknowledge one
  *
- * The "issues" and "alerts" health indicators carry the same information (summarized) in the health
- * details, polled for every instance by argus-instance-data.js; the counts come from there. After an
- * acknowledgement the tab reloads its list and the health of the instances involved is fetched again right
+ * The lists are also polled for every instance by argus-instance-data.js; the counts come from there. After
+ * an acknowledgement the tab reloads its list and the data of the instances involved is fetched again right
  * away, so the counts (here and in the Applications list) follow at once.
  */
 (function () {
@@ -152,9 +151,8 @@
   /*
    * Counts shown next to the "Issues"/"Alerts" labels, in the navbar (totals across all instances, as
    * the top-level views show them in their titles) and in an instance's "Health" side menu (that
-   * instance's own, as its tabs show them). Taken from the "issues"/"alerts" health indicators (their
-   * "count" detail is the size of the same list the endpoints return), as polled by argus-instance-data.js,
-   * on each of its updates. The views also publish their own row count on every reload, so a label matches
+   * instance's own, as its tabs show them). The sizes of the lists returned by the "issues"/"alerts"
+   * endpoints, as polled by argus-instance-data.js, on each of its updates. The views also publish their own row count on every reload, so a label matches
    * the title next to it right away.
    *
    * Shape: { issues, alerts, byInstance: { <instanceId>: { issues, alerts } } }, null while unknown.
@@ -184,22 +182,27 @@
     }
   }
 
-  // Recomputes the counts from the polled health. An instance without health data (not polled yet, or not
-  // answering) keeps its last known counts; one whose health lacks the indicator counts 0. OFFLINE and
-  // unregistered instances are left out.
+  // Recomputes the counts from the polled lists. An instance without data (not polled yet, or not answering)
+  // keeps its last known counts; one which does not expose the endpoint has none (unknown, not 0). OFFLINE
+  // and unregistered instances are left out.
   function syncCounts() {
     var data = globalThis.ArgusInstanceData;
     if (!data) return;
     var state = getCounts();
     var current = {};
+    var exposed = {};
     applicationList().forEach(function (application) {
       (application.instances || []).forEach(function (instance) {
         if (data.isOffline(instance)) return;
         current[instance.id] = true;
-        if (!data.health(instance)) return;
         COUNT_KEYS.forEach(function (key) {
-          var count = data.pendingCount(instance, key);
-          setInstanceCount(instance.id, key, count === null ? 0 : count);
+          if (!data.hasEndpoint(instance, key)) {
+            setInstanceCount(instance.id, key, null);
+            return;
+          }
+          exposed[key] = true;
+          var pending = data.pending(instance, key);
+          if (pending) setInstanceCount(instance.id, key, pending.length);
         });
       });
     });
@@ -215,8 +218,10 @@
         known = true;
         total += count;
       });
-      // Unknown (kept) until some instance reported; 0 once there is no instance left at all.
+      // 0 once there is no instance left at all, unknown when no instance exposes the endpoint; otherwise
+      // kept until some instance reported.
       if (known || Object.keys(current).length === 0) state[key] = total;
+      else if (!exposed[key]) state[key] = null;
     });
   }
 
@@ -385,7 +390,7 @@
             }),
           )
             .then(function () {
-              // Fetch the health of the instances involved again, so the counts follow right away.
+              // Fetch the data of the instances involved again, so the counts follow right away.
               instanceIds.forEach(function (instanceId) {
                 var instance = vm.instanceOf(instanceId);
                 if (instance) globalThis.ArgusInstanceData.refresh(instance);

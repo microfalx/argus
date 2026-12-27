@@ -228,8 +228,8 @@
     });
   }
 
-  // Pending issues/alerts, published by the "issues"/"alerts" health indicators of
-  // argus-spring-actuator (IssuesHealthIndicator / AlertsHealthIndicator), each linking to the
+  // Pending issues/alerts, listed by the "issues"/"alerts" actuator endpoints of
+  // argus-spring-actuator (IssuesEndpoint / AlertsEndpoint), each linking to the
   // matching instance tab registered by argus-issues.js.
   var PENDING_TYPES = [
     { key: 'issues', label: 'Issues', view: 'argus-issues', itemText: function (item) { return item.name; } },
@@ -566,23 +566,22 @@
   }
 
   // Count/severity of one type for one instance; null when the instance does not report it (offline,
-  // or no such indicator), a zero count when everything is acknowledged.
+  // or no such endpoint), a zero count when everything is acknowledged.
   function extractPending(instance, type) {
-    var indicator = data().healthDetails(instance, type.key);
-    var count = indicator && indicator.count;
-    if (typeof count !== 'number') return null;
+    var items = data().pending(instance, type.key);
+    if (!items) return null;
+    var count = items.length;
     var instanceId = instanceHasEndpoint(instance, type.key) ? instance.id : null;
-    if (count <= 0) {
+    if (count === 0) {
       return { count: 0, severity: null, tooltip: 'Nothing pending', instanceId: instanceId };
     }
-    var items = Array.isArray(indicator.items) ? indicator.items : [];
     var lines = items.slice(0, MAX_TOOLTIP_ITEMS).map(function (item) {
       return '• ' + (item.severity ? '[' + item.severity + '] ' : '') + (type.itemText(item) || '-');
     });
-    if (count > lines.length && lines.length > 0) lines.push('… and ' + (count - lines.length) + ' more');
+    if (count > lines.length) lines.push('… and ' + (count - lines.length) + ' more');
     return {
       count: count,
-      severity: typeof indicator.severity === 'string' ? indicator.severity : null,
+      severity: items[0].severity || null, // most severe first
       tooltip: lines.join('\n'),
       instanceId: instanceId,
     };

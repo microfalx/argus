@@ -180,7 +180,7 @@
 }
 
 /* Applications list: "Issues: n  Alerts: m" pending counts (argus-spring-actuator "issues"/"alerts"
-   health indicators), placed between the logs badge and the Health badge on both the instance rows and the
+   endpoints), placed between the logs badge and the Health badge on both the instance rows and the
    service title (where it is a sum over the instances). Stacked and separated like the logs badge. Each count
    links to the matching tab. */
 .argus-pending-badge {

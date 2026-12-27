@@ -15,7 +15,9 @@
  * instance exposes the endpoint:
  *
  *   GET actuator/health             health    - the components: "health" (score, reports, reportPath, ...),
- *                                               "issues"/"alerts" (pending counts) and "logger" (log counts)
+ *                                               and "logger" (log counts)
+ *   GET actuator/issues             issues    - the active issues, most severe first
+ *   GET actuator/alerts             alerts    - the pending alerts, most severe first
  *   GET actuator/resource/service   service   - the instance's own JVM (memory pools)
  *   GET actuator/resource/server    server    - the server (host) the instance runs on, with its metrics and
  *                                               health; 404 (no data, not an error) when it reports none
@@ -39,6 +41,10 @@
   var EVENT = 'argus:instance-data';
   var ACCEPT = { Accept: 'application/vnd.spring-boot.actuator.v3+json,application/json' };
 
+  function extractArray(body) {
+    return Array.isArray(body) ? body : null;
+  }
+
   var KINDS = {
     health: {
       endpoint: 'health',
@@ -49,6 +55,16 @@
       extract: function (body) {
         return (body && body.components) || null;
       },
+    },
+    issues: {
+      endpoint: 'issues',
+      path: 'actuator/issues',
+      extract: extractArray,
+    },
+    alerts: {
+      endpoint: 'alerts',
+      path: 'actuator/alerts',
+      extract: extractArray,
     },
     service: {
       endpoint: 'resource',
@@ -71,14 +87,12 @@
     workloads: {
       endpoint: 'workloads',
       path: 'actuator/workloads',
-      extract: function (body) {
-        return Array.isArray(body) ? body : null;
-      },
+      extract: extractArray,
     },
   };
   var KIND_NAMES = Object.keys(KINDS);
 
-  // { <instanceId>: { health: Entry, service: Entry, server: Entry, workloads: Entry } }, Entry = { at, data, error } where "at"
+  // { <instanceId>: { <kind>: Entry } } with a kind per key of KINDS, Entry = { at, data, error } where "at"
   // is when data was last received and error the message of the last request when it failed. Shallow-reactive:
   // entries are replaced (frozen, so Vue does not deep-proxy large health trees), never changed in place.
   var state = null;
@@ -253,13 +267,6 @@
     return details ? nonBlank(details[field]) : null;
   }
 
-  // Count of pending issues/alerts ("issues" or "alerts"), null when not reported.
-  function pendingCount(instanceOrId, key) {
-    var details = healthDetails(instanceOrId, key);
-    var count = details && details.count;
-    return typeof count === 'number' ? count : null;
-  }
-
   // An error with a message the views can show next to an instance, null when the last request succeeded.
   function errorOf(instanceOrId, kind) {
     var entry = entryOf(instanceOrId, kind);
@@ -316,7 +323,11 @@
     reportToken: function (instanceOrId) {
       return reportField(instanceOrId, 'reportToken');
     },
-    pendingCount: pendingCount,
+    // Pending entries ("issues" or "alerts"), most severe first; null while unknown (not polled yet, endpoint
+    // not exposed, stale).
+    pending: function (instanceOrId, key) {
+      return dataOf(instanceOrId, key);
+    },
     // Bumped after each update; reading it makes a Vue computed/render follow every update.
     version: function () {
       return getState().counter.version;
@@ -338,13 +349,17 @@
 
       function onApplications(list) {
         applications = list || [];
-        // Fetch new instances (or ones back from OFFLINE) right away instead of on the next tick.
+        // Fetch new instances (or ones back from OFFLINE) right away instead of on the next tick; also those
+        // whose endpoints were just detected, which SBA does only after the registration.
         var ids = allInstances()
           .filter(function (instance) {
             return !isOffline(instance);
           })
           .map(function (instance) {
-            return instance.id;
+            var kinds = KIND_NAMES.filter(function (kind) {
+              return hasEndpoint(instance, KINDS[kind].endpoint);
+            });
+            return instance.id + ':' + kinds.join('+');
           })
           .sort()
           .join(',');

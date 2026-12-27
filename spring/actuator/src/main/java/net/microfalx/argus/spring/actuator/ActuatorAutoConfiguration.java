@@ -27,20 +27,6 @@ public class ActuatorAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(IssuesHealthIndicator.class)
-    @ConditionalOnEnabledHealthIndicator("issues")
-    public IssuesHealthIndicator issuesHealthIndicator() {
-        return new IssuesHealthIndicator();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(AlertsHealthIndicator.class)
-    @ConditionalOnEnabledHealthIndicator("alerts")
-    public AlertsHealthIndicator alertsHealthIndicator() {
-        return new AlertsHealthIndicator();
-    }
-
-    @Bean
     @ConditionalOnMissingBean(IssuesEndpoint.class)
     @ConditionalOnAvailableEndpoint(endpoint = IssuesEndpoint.class)
     public IssuesEndpoint issuesEndpoint() {

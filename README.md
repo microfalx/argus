@@ -185,7 +185,7 @@ management.endpoint.health.show-details=when-authorized
 ```
 
 Each Argus health indicator can be turned off like any Actuator indicator, with
-`management.health.<name>.enabled=false`, where `<name>` is `health`, `logger`, `issues` or `alerts`.
+`management.health.<name>.enabled=false`, where `<name>` is `health` or `logger`.
 
 Two parts are left to the application:
 
@@ -581,7 +581,7 @@ service.
 | `logger`               | `argus-logger`             | Captures logging events (Logback-based) and turns them into `LoggerEvent`s/alerts, independent of the logging framework the host application uses. |
 | `report`               | `argus-report`             | Builds the self-contained HTML report (Thymeleaf-based) out of pluggable fragments; also schedules and sends the report by email/notification. |
 | `spring/core`          | `argus-spring-core`        | Spring Boot bootstrapping glue: indexes Spring-managed services, and registers Spring/Hibernate/JPA/Security-aware object-size estimators so JVM memory diagnostics correctly account for framework object overhead. |
-| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health`, issues, alerts and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `healthevents`, `issues`, `alerts` and `diagnostics` endpoints. |
+| `spring/actuator`      | `argus-spring-actuator`    | Exposes `Health` and log counters through Spring Boot Actuator health indicators, and adds the `resource`, `healthevents`, `issues`, `alerts` and `diagnostics` endpoints. |
 | `spring/sba`           | `argus-spring-sba`         | Spring Boot Admin server-side UI extensions: health badges and filters on the wallboard/applications views, Issues and Alerts views, a "Health" section per instance (report, issues, alerts, thread dump, memory histogram, VM report), and the health events in the Journal. |
 | `spring/deploy`        | `argus-spring-deploy`      | A ready-to-run Spring Boot Admin server with `argus-spring-sba` included, packaged as a container image. It monitors itself with Argus, serves its own HTML report, and is configured through environment variables (`SBA_USERNAME`, `SBA_PASSWORD`, `SBA_PUBLIC_URL`, `ARGUS_REPORT_TOKEN`, ...; see its [`application.properties`](spring/deploy/src/main/resources/application.properties)). |
 | `web`                  | `argus-web`                | Reserved for a future first-class web UI; currently an empty placeholder module depending on `core`. |
@@ -688,14 +688,14 @@ Argus ships three layered Spring modules:
       (`Health.Type.INSTANCE`) onto an Actuator `Status` (`UP`, a custom `IMPACTED` status for `HIGH`
       severity, `OUT_OF_SERVICE` for `CRITICAL`), including the score, severity, textual report and a link
       to the full HTML report as details.
-    * `IssuesHealthIndicator`, `AlertsHealthIndicator` and `LoggerHealthIndicator`, which publish the pending
-      issues, the pending alerts and the warning/error log counters as health details (the Applications list
-      reads its counters and badges from there).
+    * `LoggerHealthIndicator`, which publishes the warning/error log counters as health details (the
+      Applications list reads its log counters from there).
     * A custom `resource` Actuator endpoint that exposes every registered `Resource`, grouped by type.
     * A `healthevents` endpoint that lists the [health events](#health-events) (degradations and recoveries)
       of every resource type, oldest first; `?since=` returns only the newer ones and `?type=` one resource type.
     * `issues` and `alerts` endpoints: `GET` lists the active issues (most severe first) or the pending alerts,
-      `POST` acknowledges all of them, `POST /{id}` acknowledges one.
+      `POST` acknowledges all of them, `POST /{id}` acknowledges one. They must be exposed for Spring Boot Admin
+      to show the Issues/Alerts views, counts and badges; issues and alerts are not listed under `health`.
     * A `diagnostics` endpoint that collects a thread dump, memory histogram or VM report on demand (see
       [On demand, through Actuator and Spring Boot Admin](#on-demand-through-actuator-and-spring-boot-admin)).
 * **`argus-spring-sba`** adds Spring Boot Admin server-side UI extensions (plain JS/CSS dropped into

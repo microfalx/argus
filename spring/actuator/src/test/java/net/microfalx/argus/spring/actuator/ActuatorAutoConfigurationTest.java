@@ -5,6 +5,7 @@ import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfi
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointAutoConfiguration;
 import org.springframework.boot.actuate.endpoint.web.ExposableWebEndpoint;
 import org.springframework.boot.actuate.endpoint.web.WebEndpointsSupplier;
+import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 
@@ -36,7 +37,9 @@ class ActuatorAutoConfigurationTest {
             assertThat(endpoints.get("diagnostics").getOperations()).hasSize(2);
             assertThat(endpoints.get("healthevents").getOperations()).hasSize(1);
             assertThat(endpoints.get("workloads").getOperations()).hasSize(2);
-            assertThat(context).hasSingleBean(IssuesHealthIndicator.class).hasSingleBean(AlertsHealthIndicator.class);
+            // issues and alerts have their own endpoints, they are not part of the health
+            assertThat(context.getBeansOfType(HealthIndicator.class))
+                    .containsOnlyKeys("healthHealthIndicator", "loggerHealthIndicator");
         });
     }
 }

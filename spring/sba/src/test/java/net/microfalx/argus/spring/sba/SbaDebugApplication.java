@@ -55,8 +55,8 @@ public class SbaDebugApplication {
         };
     }
 
-    // Fake pending issues/alerts, standing in for argus-spring-actuator's Issues/AlertsHealthIndicator and
-    // Issues/AlertsEndpoint (same keys, endpoint ids and JSON shape) so the Applications list counts and the
+    // Fake pending issues/alerts, standing in for argus-spring-actuator's Issues/AlertsEndpoint
+    // (same endpoint ids and JSON shape) so the Applications list counts and the
     // "Issues"/"Alerts" instance tabs can be exercised. Acknowledged entries are gone until a restart.
 
     private final FakePending issues = new FakePending(List.of(
@@ -67,16 +67,6 @@ public class SbaDebugApplication {
     private final FakePending alerts = new FakePending(List.of(
             fakeAlert("ERROR", "Failed to process order 42", "Timeout", 3, 9),
             fakeAlert("WARN", "Cache is 90% full", "N/A", 1, 1)));
-
-    @Bean
-    public HealthIndicator issuesHealthIndicator() {
-        return issues::health;
-    }
-
-    @Bean
-    public HealthIndicator alertsHealthIndicator() {
-        return alerts::health;
-    }
 
     // Stands in for argus-spring-actuator's LoggerHealthIndicator (same key and JSON shape), so the Warnings/Errors
     // counts of the Applications list can be exercised.
@@ -178,13 +168,6 @@ public class SbaDebugApplication {
             return items.values().stream()
                     .sorted(Comparator.comparingInt(item -> -rank((String) item.get("severity"))))
                     .toList();
-        }
-
-        Health health() {
-            List<Map<String, Object>> list = list();
-            Health.Builder builder = Health.up().withDetail("count", list.size()).withDetail("items", list);
-            if (!list.isEmpty()) builder.withDetail("severity", list.get(0).get("severity"));
-            return builder.build();
         }
 
         Map<String, Object> acknowledgeAll() {
