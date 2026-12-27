@@ -6,6 +6,7 @@ import net.microfalx.argus.api.*;
 import net.microfalx.configuration.Configuration;
 import net.microfalx.jvm.ServerMetrics;
 import net.microfalx.jvm.VirtualMachineMetrics;
+import net.microfalx.jvm.VirtualMachineUtils;
 import net.microfalx.jvm.model.Server;
 import net.microfalx.jvm.model.VirtualMachine;
 import net.microfalx.lang.ClassUtils;
@@ -42,6 +43,7 @@ import static net.microfalx.lang.ArgumentUtils.requireNonNull;
 import static net.microfalx.lang.ClassUtils.resolveProviderInstances;
 import static net.microfalx.lang.CollectionUtils.immutableCollection;
 import static net.microfalx.lang.CollectionUtils.immutableSet;
+import static net.microfalx.lang.FormatterUtils.formatBytes;
 import static net.microfalx.lang.StringUtils.*;
 
 @Slf4j
@@ -208,6 +210,7 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
 
     @Override
     public void start() {
+        printProcessSettings();
         startScraping();
         registerTasks();
     }
@@ -585,6 +588,14 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Batch batch = Batch.create(currentTimeMillis());
         METRICS_METRICS.time("Scrape Health", t -> updateMetrics(batch));
         METRICS_METRICS.time("Store Health", t -> seriesStore.add(batch));
+    }
+
+    private void printProcessSettings() {
+        VirtualMachine vm = VirtualMachine.get(false);
+        LOGGER.info("JVM Settings: heap max memory {}, non-heap max memory {}",
+                formatBytes(vm.getHeapTotalMemory()), formatBytes(vm.getNonHeapTotalMemory()));
+        LOGGER.info("Process Settings: max memory {}, max cpu {}",
+                formatBytes(VirtualMachineUtils.getMaximumMemory()), formatBytes(vm.getNonHeapTotalMemory()));
     }
 
     private synchronized void updateTrend(Health nextHealth, Resource.Type type) {
