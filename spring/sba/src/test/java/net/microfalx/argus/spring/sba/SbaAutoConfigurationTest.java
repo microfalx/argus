@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.codecentric.boot.admin.server.config.AdminServerAutoConfiguration;
 import de.codecentric.boot.admin.server.config.AdminServerMarkerConfiguration;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
+import de.codecentric.boot.admin.server.services.InfoUpdater;
 import de.codecentric.boot.admin.server.web.InstancesController;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -24,7 +25,8 @@ class SbaAutoConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
                     HttpMessageConvertersAutoConfiguration.class, RestTemplateAutoConfiguration.class,
-                    WebClientAutoConfiguration.class, AdminServerAutoConfiguration.class, SbaAutoConfiguration.class))
+                    WebClientAutoConfiguration.class, AdminServerAutoConfiguration.class, SbaAutoConfiguration.class,
+                    InfoAutoConfiguration.class))
             .withUserConfiguration(AdminServerMarkerConfiguration.class);
 
     @Test
@@ -34,6 +36,14 @@ class SbaAutoConfigurationTest {
             assertThat(context).hasSingleBean(InstancesController.class);
             assertThat(context.getBean(InstancesController.class)).isInstanceOf(ArgusInstancesController.class);
             assertThat(context).hasSingleBean(HealthEventCollector.class);
+        });
+    }
+
+    @Test
+    void infoUpdaterIsReplaced() {
+        contextRunner.run(context -> {
+            assertThat(context).hasSingleBean(InfoUpdater.class);
+            assertThat(context.getBean(InfoUpdater.class)).isInstanceOf(ArgusInfoUpdater.class);
         });
     }
 

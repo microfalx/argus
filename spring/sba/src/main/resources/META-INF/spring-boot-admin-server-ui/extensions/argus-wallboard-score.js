@@ -280,6 +280,29 @@
     if (short && short !== text) urlElement.textContent = short;
   }
 
+  // How long the instance has been running, right after its version ("1.0.0 · up 3d 4h"). It lives inside SBA's
+  // version element, whose content Vue replaces when the version changes; it is then added again.
+  function upsertUptime(info, uptime) {
+    var version = info.querySelector(':scope > .instance-version');
+    if (!version) return;
+    var existing = version.querySelector(':scope > .argus-uptime');
+    if (!uptime) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      existing = document.createElement('span');
+      existing.className = 'argus-uptime';
+      version.appendChild(existing);
+    }
+    // An instance without a version shows only the uptime.
+    var hasVersion = version.firstChild !== existing && version.firstChild.textContent !== '';
+    setText(existing, (hasVersion ? ' \u00b7 ' : '') + 'up ' + uptime.duration);
+    var startedAt = new Date(uptime.startedAt);
+    var title = isNaN(startedAt.getTime()) ? '' : 'Started at ' + startedAt.toLocaleString();
+    if (existing.title !== title) existing.title = title;
+  }
+
   function instanceHasEndpoint(instance, id) {
     return data().hasEndpoint(instance, id);
   }
@@ -1417,6 +1440,7 @@
       var info = li.querySelector('.instance-item-information');
       if (!info) return;
       shortenInstanceUrl(info);
+      upsertUptime(info, instance ? data().uptime(instance) : null);
 
       // Order after the instance info: memory badge, workload badge, logs badge, then the count pills kept together (pending
       // Issues/Alerts badge, then Health badge last, next to the instance actions).

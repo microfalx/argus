@@ -8,10 +8,13 @@ import org.springframework.boot.actuate.endpoint.annotation.Selector;
 import org.springframework.boot.actuate.endpoint.annotation.WriteOperation;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.actuate.info.InfoContributor;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -76,6 +79,19 @@ public class SbaDebugApplication {
         Map<String, Object> errors = fakeLogCounts(5, 20, 100);
         return () -> Health.up().withDetail("windows", LOG_WINDOWS).withDetail("warnings", warnings)
                 .withDetail("errors", errors).build();
+    }
+
+    // Stands in for argus-spring-actuator's UptimeInfoContributor (same key and JSON shape), so the uptime next to the
+    // version in the Applications list can be exercised.
+    @Bean
+    public InfoContributor uptimeInfoContributor() {
+        OffsetDateTime startedAt = OffsetDateTime.now();
+        return builder -> {
+            Duration uptime = Duration.between(startedAt, OffsetDateTime.now());
+            builder.withDetail("build", Map.of("version", "1.0.0-DEBUG"));
+            builder.withDetail("uptime", Map.of("startedAt", startedAt.toString(),
+                    "duration", uptime.toMinutes() + "m " + uptime.toSecondsPart() + "s"));
+        };
     }
 
     @Bean

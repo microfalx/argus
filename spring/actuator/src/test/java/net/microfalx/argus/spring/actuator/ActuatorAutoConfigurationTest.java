@@ -42,4 +42,11 @@ class ActuatorAutoConfigurationTest {
                     .containsOnlyKeys("healthHealthIndicator", "loggerHealthIndicator");
         });
     }
+
+    @Test
+    void uptimeInfoCanBeDisabled() {
+        contextRunner.run(context -> assertThat(context).hasSingleBean(UptimeInfoContributor.class));
+        contextRunner.withPropertyValues("management.info.uptime.enabled=false")
+                .run(context -> assertThat(context).doesNotHaveBean(UptimeInfoContributor.class));
+    }
 }

@@ -690,6 +690,8 @@ Argus ships three layered Spring modules:
       to the full HTML report as details.
     * `LoggerHealthIndicator`, which publishes the warning/error log counters as health details (the
       Applications list reads its log counters from there).
+    * `UptimeInfoContributor`, which adds `uptime` to the `info` endpoint: `startedAt` (ISO-8601) and `duration`
+      (human-readable, e.g. `3d 4h`). Turn it off with `management.info.uptime.enabled=false`.
     * A custom `resource` Actuator endpoint that exposes every registered `Resource`, grouped by type.
     * A `healthevents` endpoint that lists the [health events](#health-events) (degradations and recoveries)
       of every resource type, oldest first; `?since=` returns only the newer ones and `?type=` one resource type.
@@ -705,6 +707,7 @@ Argus ships three layered Spring modules:
       badge lists the worst items behind the score.
     * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row and application group, colored by
       severity.
+    * The uptime of each instance, next to its version on the Applications list.
     * Pending Issues/Alerts counts on each instance row and application group, and an **All / Impacted /
       Faulty** filter on the Applications list.
     * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,

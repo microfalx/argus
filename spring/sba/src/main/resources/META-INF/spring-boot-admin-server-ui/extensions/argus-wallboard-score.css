@@ -122,6 +122,12 @@
   padding-bottom: 0.1rem;
 }
 
+/* Per-instance row: "up 3d 4h" after the version, in SBA's own version element. */
+.argus-uptime {
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Per-instance row: JVM "Eden: used / max" over "Tenured: used / max", stacked and separated like the logs
    badge, with a thin usage bar right below each value; first after the instance info so a low score can be
    told apart from memory pressure. The bar reuses the argus-usage styles of the Servers view

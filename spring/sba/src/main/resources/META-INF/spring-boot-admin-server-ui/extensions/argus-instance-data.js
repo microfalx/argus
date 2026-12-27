@@ -16,6 +16,8 @@
  *
  *   GET actuator/health             health    - the components: "health" (score, reports, reportPath, ...),
  *                                               and "logger" (log counts)
+ *   GET actuator/info               info      - the "uptime" (startedAt, duration); SBA's own copy of the info
+ *                                               has no duration (see ArgusInfoUpdater)
  *   GET actuator/issues             issues    - the active issues, most severe first
  *   GET actuator/alerts             alerts    - the pending alerts, most severe first
  *   GET actuator/resource/service   service   - the instance's own JVM (memory pools)
@@ -54,6 +56,13 @@
       },
       extract: function (body) {
         return (body && body.components) || null;
+      },
+    },
+    info: {
+      endpoint: 'info',
+      path: 'actuator/info',
+      extract: function (body) {
+        return body && typeof body === 'object' ? body : null;
       },
     },
     issues: {
@@ -295,6 +304,12 @@
       return dataOf(instanceOrId, 'health');
     },
     healthDetails: healthDetails,
+    // How long the instance has been running, { startedAt, duration }; null while unknown or not published.
+    uptime: function (instanceOrId) {
+      var info = dataOf(instanceOrId, 'info');
+      var uptime = info && info.uptime;
+      return uptime && nonBlank(uptime.duration) ? uptime : null;
+    },
     service: function (instanceOrId) {
       return dataOf(instanceOrId, 'service');
     },

@@ -23,6 +23,9 @@ every instance's own page.
 
 ![Spring Boot Admin applications list with health badges](images/sba-applications-health-badges.png "SBA Applications list, grouped by application: a Health badge next to each application group title (worst score across instances) and, on each instance row, the Warnings/Errors counters followed by the instance's Health badge")
 
+The **uptime** of an instance follows its version (e.g. `1.0.0 · up 3d 4h`), and hovering it shows when the instance
+was started. It comes from the `info` endpoint, which must be exposed.
+
 Each instance row also shows two counters before its Health badge: **Warnings** and **Errors**, the number of
 `WARN`/`ERROR` log events captured by the `logger` module. Each counter is a group of four numbers, one per time
 window — **since startup / last 5 minutes / last hour / last 24 hours** — so an operator can tell at a glance
