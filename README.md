@@ -714,7 +714,7 @@ Argus ships three layered Spring modules:
     * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,
       with acknowledgement.
     * Instance actions on the Applications list: the health report overview, plus **Thread Dump**, **Memory
-      Histogram** and **VM Report**, each shown in a dialog.
+      Histogram**, **VM Report** and **Report** (the application's own HTML report), each shown in a dialog.
     * A "Health" section on each instance's detail page with Report, Alerts, Issues, Thread Dump, Memory
       Histogram and VM Report tabs; Report embeds the application's own HTML report in an iframe, using the
       `reportPath` detail published by `HealthHealthIndicator`. The SBA server pulls the report from the application

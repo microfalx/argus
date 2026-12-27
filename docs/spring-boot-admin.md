@@ -128,6 +128,9 @@ needs direct access to the monitored application.
 
 ![Spring Boot Admin applications list – thread dump dialog](images/sba-applications-thread-dump-dialog.png "The Thread Dump dialog opened from the Applications list: collection time, duration and size, Copy and Download buttons, and the jstack-style thread dump")
 
+The last button, **Report**, opens the instance's full HTML report in a dialog, the same one as in the tab
+described below, without leaving the Applications list.
+
 ## Health Report tab
 
 Once an operator has narrowed the problem down to one instance, the badges and the overview aren't enough to

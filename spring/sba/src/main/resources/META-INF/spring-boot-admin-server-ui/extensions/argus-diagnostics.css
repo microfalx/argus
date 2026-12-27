@@ -39,7 +39,8 @@
 }
 
 /* In the dialog the body scrolls already; the content keeps its own scroll bars (wide lines). */
-.argus-health-modal__panel--wide {
+/* Both classes: argus-wallboard-score.css, loaded later, sets the default width with one. */
+.argus-health-modal__panel.argus-health-modal__panel--wide {
   max-width: min(1400px, 95vw);
 }
 

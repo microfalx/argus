@@ -15,6 +15,9 @@
  * or - when there is none, as here - the group string itself (hence the capital H), and looks
  * its icon up in a map filled through viewRegistry.setGroupIcon. Keep HEALTH_GROUP in sync with
  * argus-issues.js.
+ *
+ * It also publishes globalThis.ArgusHealthReport, used by argus-wallboard-score.js for the Report action of each
+ * instance in the Applications list, which shows the same iframe in a dialog.
  */
 (function () {
   'use strict';
@@ -82,14 +85,12 @@
     );
   }
 
-  var HealthReportView = {
+  // The iframe with the report, shared by the instance tab and the dialog of the Applications list.
+  var ReportFrame = {
     props: {
-      instance: {
-        type: Object,
-        required: true,
-      },
+      url: { type: String, required: true },
+      height: { type: String, required: true },
     },
-    inheritAttrs: false,
     data: function () {
       // URL whose document finished loading in the iframe; while it differs from the current
       // URL (first render, or the URL changed and the iframe is navigating) a loading overlay
@@ -99,6 +100,33 @@
     render: function () {
       var h = globalThis.Vue.h;
       var self = this;
+      var url = this.url;
+      return h('div', { class: 'external-view', style: 'height: ' + this.height + '; position: relative;' }, [
+        h('iframe', {
+          src: url,
+          title: 'Health Report',
+          // Content of another application in the origin of the SBA: scripts only, no access to the SBA
+          // (also enforced by the response, see InstanceReportProxy).
+          sandbox: 'allow-scripts allow-popups allow-downloads',
+          onLoad: function () {
+            self.loadedUrl = url;
+          },
+        }),
+        url !== this.loadedUrl ? loadingOverlay(h) : null,
+      ]);
+    },
+  };
+
+  var HealthReportView = {
+    props: {
+      instance: {
+        type: Object,
+        required: true,
+      },
+    },
+    inheritAttrs: false,
+    render: function () {
+      var h = globalThis.Vue.h;
       var url = buildReportUrl(this.instance);
 
       // Same outer <section><div class="flex-1 px-2 md:px-6 py-6"> every instance tab is
@@ -127,24 +155,32 @@
               ),
             ],
           ),
-          h('div', { class: 'rounded-b bg-white' }, [
-            h('div', { class: 'external-view', style: 'height: 75vh; position: relative;' }, [
-              h('iframe', {
-                src: url,
-                // Content of another application in the origin of the SBA: scripts only, no access to the SBA
-                // (also enforced by the response, see InstanceReportProxy).
-                sandbox: 'allow-scripts allow-popups allow-downloads',
-                onLoad: function () {
-                  self.loadedUrl = url;
-                },
-              }),
-              url !== this.loadedUrl ? loadingOverlay(h) : null,
-            ]),
-          ]),
+          h('div', { class: 'rounded-b bg-white' }, [h(ReportFrame, { url: url, height: '75vh' })]),
         ]);
       }
 
       return h('section', { class: 'relative' }, [h('div', { class: 'flex-1 px-2 md:px-6 py-6' }, [content])]);
+    },
+  };
+
+  // Font Awesome Free 6.7.2 "file-lines" (solid, https://fontawesome.com, icons licensed CC BY 4.0), as an
+  // icon definition like the diagnostics icons of argus-diagnostics.js.
+  var REPORT_ICON = {
+    prefix: 'fas',
+    iconName: 'file-lines',
+    icon: [384, 512, [], 'f15c',
+      'M64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-288-128 0c-17.7 0-32-14.3-32-32L224 0 64 0zM256 0l0 128 128 0L256 0zM112 256l160 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-160 0c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 64l160 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-160 0c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 64l160 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-160 0c-8.8 0-16-7.2-16-16s7.2-16 16-16z'],
+  };
+
+  globalThis.ArgusHealthReport = {
+    icon: REPORT_ICON,
+    isAvailable: function (instance) {
+      return buildReportUrl(instance) !== null;
+    },
+    // Renders the iframe with the report of the instance (which must be available) into a DOM element.
+    render: function (instance, container, height) {
+      var Vue = globalThis.Vue;
+      Vue.render(Vue.h(ReportFrame, { url: buildReportUrl(instance), height: height }), container);
     },
   };
 

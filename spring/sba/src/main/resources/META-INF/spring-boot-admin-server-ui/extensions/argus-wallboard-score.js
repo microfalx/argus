@@ -4,7 +4,8 @@
  * next to each instance row), plus a "Health" action on each instance row that opens a dialog
  * with the instance health report (full report and worst items), and "Thread Dump" / "Memory Histogram" /
  * "VM Report" actions (when the instance exposes the "diagnostics" endpoint, see argus-diagnostics.js) which collect
- * one and show it in the same kind of dialog. The Applications list also shows
+ * one and show it in the same kind of dialog, and, last, a "Report" action which shows the HTML report of the
+ * application in an iframe (see argus-health-report.js). The Applications list also shows
  * pending Issues/Alerts counts (per instance, and summed on the service title) linking to the
  * "Issues"/"Alerts" instance tabs registered by argus-issues.js, the Warnings/Errors logged (same) and the
  * requests processed and pending over the last 5 minutes (same, from the "workloads" endpoint), and its toolbar gets an
@@ -1078,6 +1079,29 @@
       });
   }
 
+  // Shows the HTML report of the application (the same as the "Report" tab of the instance) in a dialog; see
+  // argus-health-report.js, which owns the iframe.
+  function openHtmlReportDialog(instanceId) {
+    var report = globalThis.ArgusHealthReport;
+    var found = findInstance(instanceId);
+    var body = openDialog('Report' + (found ? ' - ' + found.application.name : ''), true);
+    if (!found || !report || !report.isAvailable(found.instance)) {
+      body.appendChild(alertElement('warning', 'No health report available for this instance.'));
+      return;
+    }
+
+    var section = document.createElement('section');
+    section.className = 'argus-health-modal__instance';
+    var heading = document.createElement('h4');
+    heading.textContent = instanceName(found.instance);
+    section.appendChild(heading);
+    var content = document.createElement('div');
+    section.appendChild(content);
+    body.appendChild(section);
+    // What is left of the maximum height of the panel (85vh) below the title and the heading.
+    report.render(found.instance, content, 'calc(85vh - 7.5rem)');
+  }
+
   // Font Awesome Free 6.7.2 "heart-pulse" (solid, https://fontawesome.com, icons licensed CC BY 4.0), as an
   // icon definition like the diagnostics icons of argus-diagnostics.js.
   var HEALTH_ICON = {
@@ -1180,8 +1204,25 @@
     return diagnosticsActions;
   }
 
+  var reportAction = null;
+
+  // The Report action, null when argus-health-report.js isn't loaded.
+  function getReportAction() {
+    var report = globalThis.ArgusHealthReport;
+    if (!reportAction && report) {
+      reportAction = {
+        className: 'argus-report-button',
+        title: 'Report',
+        icon: report.icon,
+        onClick: openHtmlReportDialog,
+      };
+    }
+    return reportAction;
+  }
+
   // Instance actions, in order: Health, then the diagnostics (when the instance exposes the endpoint and
-  // is reachable: an OFFLINE instance cannot collect them, while an unhealthy (DOWN, ...) one still can).
+  // is reachable: an OFFLINE instance cannot collect them, while an unhealthy (DOWN, ...) one still can), then
+  // the Report (pulled from the instance, so it must be reachable too).
   function upsertInstanceActions(group, instance, instanceId, hasReport) {
     upsertActionButton(group, HEALTH_ACTION, instanceId, hasReport);
     var diagnostics = globalThis.ArgusDiagnostics;
@@ -1190,6 +1231,13 @@
     getDiagnosticsActions().forEach(function (action) {
       upsertActionButton(group, action, instanceId, hasDiagnostics);
     });
+    var report = getReportAction();
+    if (!group || !report) return;
+    var hasHtmlReport = !!(instance && !offline && globalThis.ArgusHealthReport.isAvailable(instance));
+    upsertActionButton(group, report, instanceId, hasHtmlReport);
+    // Keep it last when another action was added after it (e.g. the health data arrived later).
+    var button = group.querySelector(':scope > .' + report.className);
+    if (button && group.querySelector(':scope > .' + report.className + ' ~ [data-argus-action]')) group.appendChild(button);
   }
 
   // Applications list score filter: "All", "Impacted" (yellow, THRESHOLD_ERROR..THRESHOLD_WARNING) or
