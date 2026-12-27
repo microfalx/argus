@@ -708,7 +708,7 @@ Argus ships three layered Spring modules:
       badge lists the worst items behind the score.
     * Warnings/Errors log-event counters (startup/5m/1h/24h) on each instance row and application group, colored by
       severity.
-    * The uptime of each instance, next to its version on the Applications list.
+    * The uptime of each instance, above its version on the Applications list.
     * Pending Issues/Alerts counts on each instance row and application group, and an **All / Impacted /
       Faulty** filter on the Applications list.
     * Top-level **Issues** and **Alerts** views, next to Applications, listing the entries of every instance,
