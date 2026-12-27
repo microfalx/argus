@@ -122,6 +122,11 @@
   padding-bottom: 0.1rem;
 }
 
+/* Per-instance row: keep the version and the uptime on a single line. */
+.instance-version {
+  white-space: nowrap !important;
+}
+
 /* Per-instance row: "up 3d 4h" after the version, in SBA's own version element. */
 .argus-uptime {
   white-space: pre;
