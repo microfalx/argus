@@ -6,6 +6,7 @@ import org.springframework.boot.actuate.autoconfigure.info.ConditionalOnEnabledI
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.web.servlet.handler.MappedInterceptor;
 
 /**
  * Auto-configures Argus actuator integrations.
@@ -74,6 +75,11 @@ public class ActuatorAutoConfiguration {
     @ConditionalOnAvailableEndpoint(endpoint = WorkloadsEndpoint.class)
     public WorkloadsEndpoint workloadsEndpoint() {
         return new WorkloadsEndpoint();
+    }
+
+    @Bean
+    public MappedInterceptor actuatorRequestInterceptor() {
+        return new MappedInterceptor(new String[]{"/actuator/**"}, new ActuatorRequestInterceptor());
     }
 }
 
