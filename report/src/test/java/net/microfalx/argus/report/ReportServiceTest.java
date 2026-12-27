@@ -44,64 +44,75 @@ class ReportServiceTest extends AbstractReportServiceTestCase {
     @Test
     void sendReport() throws IOException {
         Report report = reportService.send(Duration.ofHours(1));
+        Report.Metadata metadata = report.getMetadata().orElseThrow();
         Report.Content content = report.getContent().orElseThrow();
-        assertNotNull(content.getId());
-        assertNotNull(content.getCreatedAt());
-        assertEquals(report.getName(), content.getName());
-        Assertions.assertThat(content.getName()).contains("System Report - Test System");
+        assertNotNull(metadata.getId());
+        assertNotNull(metadata.getCreatedAt());
+        assertEquals(report.getName(), metadata.getName());
+        Assertions.assertThat(metadata.getName()).contains("System Report - Test System");
+        assertEquals(content.getId(), metadata.getContentId());
+        assertEquals(content.getSummary().getBytes(StandardCharsets.UTF_8).length, metadata.getSummarySize());
+        assertEquals(content.getContent().getBytes(StandardCharsets.UTF_8).length, metadata.getContentSize());
+        assertTrue(metadata.hasArchive());
         Assertions.assertThat(content.getSummary()).isNotBlank().contains("<html");
         Assertions.assertThat(content.getContent()).isNotBlank().contains("<html");
         Assertions.assertThat(content.getSummaryResource().loadAsString()).isEqualTo(content.getSummary());
         Assertions.assertThat(content.getContentResource().loadAsString()).isEqualTo(content.getContent());
-        assertTrue(content.hasArchive());
-        // the archive is attached right after send
-        assertNotNull(content.getArchive());
-        assertEquals(MimeType.APPLICATION_ZIP.getValue(), content.getArchive().getMimeType());
     }
 
     @Test
-    void reportWithoutContent() {
-        assertTrue(reportService.createReport().getContent().isEmpty());
+    void reportNotSent() {
+        Report report = reportService.createReport();
+        assertTrue(report.getMetadata().isEmpty());
+        assertTrue(report.getContent().isEmpty());
+    }
+
+    @Test
+    void getReport() {
+        Report.Metadata metadata = sendAndGetMetadata();
+        Report.Metadata found = reportService.getReport(metadata.getId()).orElseThrow();
+        assertEquals(metadata.getId(), found.getId());
+        assertEquals(metadata.getName(), found.getName());
+        assertEquals(metadata.getCreatedAt(), found.getCreatedAt());
+        assertEquals(metadata.getSummarySize(), found.getSummarySize());
+        assertEquals(metadata.getContentSize(), found.getContentSize());
+        assertEquals(metadata.getContentId(), found.getContentId());
+        assertEquals(metadata.getArchiveId(), found.getArchiveId());
     }
 
     @Test
     void getContent() {
-        Report.Content content = sendAndGetContent();
-        Optional<Report.Content> found = reportService.getContent(content.getId());
-        assertTrue(found.isPresent());
-        assertEquals(content.getId(), found.get().getId());
-        assertEquals(content.getName(), found.get().getName());
-        assertEquals(content.getCreatedAt(), found.get().getCreatedAt());
-        assertEquals(content.getSummary(), found.get().getSummary());
-        assertEquals(content.getContent(), found.get().getContent());
-        assertEquals(content.getArchiveId(), found.get().getArchiveId());
-        // the archive resource is not serialized, it is only available by lookup
-        assertNull(found.get().getArchive());
+        Report report = reportService.send(Duration.ofHours(1));
+        Report.Content content = report.getContent().orElseThrow();
+        Report.Content found = reportService.getContent(report.getMetadata().orElseThrow().getId()).orElseThrow();
+        assertEquals(content.getId(), found.getId());
+        assertEquals(content.getSummary(), found.getSummary());
+        assertEquals(content.getContent(), found.getContent());
     }
 
     @Test
-    void getContents() {
-        Report.Content content = sendAndGetContent();
-        Assertions.assertThat(reportService.getContents()).extracting(Report.Content::getId).contains(content.getId());
-        LocalDateTime createdAt = content.getCreatedAt();
-        Assertions.assertThat(reportService.getContents(createdAt.minusSeconds(1), createdAt.plusSeconds(1)))
-                .extracting(Report.Content::getId).contains(content.getId());
-        Assertions.assertThat(reportService.getContents(createdAt.minusDays(2), createdAt.minusDays(1)))
-                .extracting(Report.Content::getId).doesNotContain(content.getId());
+    void getReports() {
+        Report.Metadata metadata = sendAndGetMetadata();
+        Assertions.assertThat(reportService.getReports()).extracting(Report.Metadata::getId).contains(metadata.getId());
+        LocalDateTime createdAt = metadata.getCreatedAt();
+        Assertions.assertThat(reportService.getReports(createdAt.minusSeconds(1), createdAt.plusSeconds(1)))
+                .extracting(Report.Metadata::getId).contains(metadata.getId());
+        Assertions.assertThat(reportService.getReports(createdAt.minusDays(2), createdAt.minusDays(1)))
+                .extracting(Report.Metadata::getId).doesNotContain(metadata.getId());
     }
 
     @Test
-    void getContentNotFound() {
+    void getReportNotFound() {
+        assertTrue(reportService.getReport("missing").isEmpty());
         assertTrue(reportService.getContent("missing").isEmpty());
         assertTrue(reportService.getArchive("missing").isEmpty());
     }
 
     @Test
     void getEncryptedArchive() throws IOException {
-        Report.Content content = sendAndGetContent();
-        Optional<Resource> archive = reportService.getArchive(content.getId());
+        Report.Metadata metadata = sendAndGetMetadata();
+        Optional<Resource> archive = reportService.getArchive(metadata.getId());
         assertTrue(archive.isPresent());
-        assertArrayEquals(content.getArchive().loadAsBytes(), archive.get().loadAsBytes());
         assertEquals(MimeType.APPLICATION_ZIP.getValue(), archive.get().getMimeType());
         Assertions.assertThat(archive.get().getFileName()).startsWith("support_report_").endsWith(".zip");
         File file = JvmUtils.getTemporaryFile("report_archive", ".zip");
@@ -124,16 +135,16 @@ class ReportServiceTest extends AbstractReportServiceTestCase {
     @Test
     void getPlainArchive() throws IOException {
         reportService.setSettings(reportService.getSettings().withPassword(null));
-        Report.Content content = sendAndGetContent();
-        assertEquals(MimeType.TEXT_HTML.getValue(), content.getArchive().getMimeType());
-        Optional<Resource> archive = reportService.getArchive(content.getId());
+        Report report = reportService.send(Duration.ofHours(1));
+        Report.Content content = report.getContent().orElseThrow();
+        Optional<Resource> archive = reportService.getArchive(report.getMetadata().orElseThrow().getId());
         assertTrue(archive.isPresent());
         assertEquals(MimeType.TEXT_HTML.getValue(), archive.get().getMimeType());
         Assertions.assertThat(archive.get().loadAsString()).isEqualTo(content.getContent());
     }
 
-    private Report.Content sendAndGetContent() {
-        return reportService.send(Duration.ofHours(1)).getContent().orElseThrow();
+    private Report.Metadata sendAndGetMetadata() {
+        return reportService.send(Duration.ofHours(1)).getMetadata().orElseThrow();
     }
 
     @Test

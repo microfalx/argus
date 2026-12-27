@@ -82,6 +82,7 @@ public class ReportService extends AbstractService implements Initializable {
     private volatile Collection<Issue> cachedDailyIssues;
     private volatile Map<String, Issue> reportedIssues = new ConcurrentHashMap<>();
     private volatile Map<String, Issue> dailyReportedIssues = new ConcurrentHashMap<>();
+    private volatile Store<Report.Metadata, String> metadataStore;
     private volatile Store<Report.Content, String> contentStore;
     private volatile Store<Report.Archive, String> archiveStore;
 
@@ -199,48 +200,63 @@ public class ReportService extends AbstractService implements Initializable {
     }
 
     /**
-     * Returns all reports sent by the service (still available in the store).
+     * Returns the metadata of all reports sent by the service (still available in the store).
+     * <p>
+     * The content of the reports is not loaded, use {@link #getContent(String)}.
      *
      * @return a non-null instance
      */
-    public Collection<Report.Content> getContents() {
-        return getContentStore().list(Query.<Report.Content>builder().build());
+    public Collection<Report.Metadata> getReports() {
+        return getMetadataStore().list(Query.<Report.Metadata>builder().build());
     }
 
     /**
-     * Returns all reports sent by the service between the specified start and end date.
+     * Returns the metadata of all reports sent by the service between the specified start and end date.
+     * <p>
+     * The content of the reports is not loaded, use {@link #getContent(String)}.
      *
      * @param start the start date
      * @param end   the end date
      * @return a non-null instance
      */
-    public Collection<Report.Content> getContents(LocalDateTime start, LocalDateTime end) {
+    public Collection<Report.Metadata> getReports(LocalDateTime start, LocalDateTime end) {
         requireNonNull(start);
         requireNonNull(end);
-        return getContentStore().list(Query.<Report.Content>builder().start(start).end(end).build());
+        return getMetadataStore().list(Query.<Report.Metadata>builder().start(start).end(end).build());
     }
 
     /**
-     * Returns the content of a report sent by the service.
+     * Returns the metadata of a report sent by the service.
      *
-     * @param id the identifier of the report content
-     * @return the content, empty if it does not exist (anymore)
+     * @param id the identifier of the report
+     * @return the metadata, empty if the report does not exist (anymore)
+     */
+    public Optional<Report.Metadata> getReport(String id) {
+        requireNonNull(id);
+        return Optional.ofNullable(getMetadataStore().find(id));
+    }
+
+    /**
+     * Returns the content (the summary and the full report) of a report sent by the service.
+     *
+     * @param id the identifier of the report
+     * @return the content, empty if the report or its content does not exist (anymore)
      */
     public Optional<Report.Content> getContent(String id) {
-        requireNonNull(id);
-        return Optional.ofNullable(getContentStore().find(id));
+        return getReport(id).filter(Report.Metadata::hasContent)
+                .map(metadata -> getContentStore().find(metadata.getContentId()));
     }
 
     /**
      * Returns the archive (the encrypted zip, or the full report if no password is configured) attached
      * to a report sent by the service.
      *
-     * @param contentId the identifier of the report content
+     * @param id the identifier of the report
      * @return the archive, empty if the report or its archive does not exist (anymore)
      */
-    public Optional<Resource> getArchive(String contentId) {
-        return getContent(contentId).filter(Report.Content::hasArchive)
-                .map(content -> getArchiveStore().find(content.getArchiveId()))
+    public Optional<Resource> getArchive(String id) {
+        return getReport(id).filter(Report.Metadata::hasArchive)
+                .map(metadata -> getArchiveStore().find(metadata.getArchiveId()))
                 .map(Report.Archive::toResource);
     }
 
@@ -411,7 +427,9 @@ public class ReportService extends AbstractService implements Initializable {
     }
 
     /**
-     * Stores a report which was sent out: the content (summary &amp; full report) and the archive.
+     * Stores a report which was sent out: the content (summary &amp; full report), the archive and the metadata.
+     * <p>
+     * The metadata is stored last, a listed report always references a content and an archive already stored.
      * <p>
      * A failure to store the report is logged, it does not fail the report (it was already sent).
      *
@@ -419,27 +437,35 @@ public class ReportService extends AbstractService implements Initializable {
      * @param summary             the summary report
      * @param fullReport          the full report
      * @param encryptedFullReport the archive (encrypted zip or full report)
-     * @return the stored content, null if it could not be stored
      */
-    private Report.Content store(Report report, Resource summary, Resource fullReport, Resource encryptedFullReport) {
+    private void store(Report report, Resource summary, Resource fullReport, Resource encryptedFullReport) {
         try {
-            Report.Content content = Report.Content.create(report.getName())
-                    .withSummary(summary.loadAsString())
-                    .withContent(fullReport.loadAsString());
+            Report.Content content = Report.Content.create(summary.loadAsString(), fullReport.loadAsString());
+            getContentStore().add(content);
+            Report.Metadata metadata = Report.Metadata.create(report.getName()).withContent(content);
             if (encryptedFullReport != null && encryptedFullReport.exists()) {
                 Report.Archive archive = new Report.Archive(IdGenerator.get().nextAsString(),
                         encryptedFullReport.getFileName(), encryptedFullReport.getMimeType(),
                         encryptedFullReport.loadAsBytes());
                 getArchiveStore().add(archive);
-                content = content.withArchiveId(archive.getId()).withArchive(archive.toResource());
+                metadata = metadata.withArchiveId(archive.getId());
             }
-            getContentStore().add(content);
-            report.setContent(content);
-            LOGGER.info("Report '{}' stored with identifier '{}'", report.getName(), content.getId());
-            return content;
+            getMetadataStore().add(metadata);
+            report.setStored(metadata, content);
+            LOGGER.info("Report '{}' stored with identifier '{}'", report.getName(), metadata.getId());
         } catch (Exception e) {
             LOGGER.atError().setCause(e).log("Failed to store report '{}'", report.getName());
-            return null;
+        }
+    }
+
+    private Store<Report.Metadata, String> getMetadataStore() {
+        if (metadataStore != null) return metadataStore;
+        synchronized (this) {
+            if (metadataStore == null) {
+                LOGGER.info("Initializing report metadata store");
+                metadataStore = getOrRegisterStore(Store.Options.create("Report Metadata").withRetention(STORE_RETENTION));
+            }
+            return metadataStore;
         }
     }
 

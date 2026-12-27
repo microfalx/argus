@@ -6,13 +6,10 @@ import net.microfalx.lang.IdGenerator;
 import net.microfalx.lang.Identifiable;
 import net.microfalx.lang.Nameable;
 import net.microfalx.lang.Timestampable;
-import net.microfalx.resource.ClassPathResource;
-import net.microfalx.resource.MemoryResource;
-import net.microfalx.resource.MimeType;
-import net.microfalx.resource.Resource;
-import net.microfalx.resource.ResourceUtils;
+import net.microfalx.resource.*;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
@@ -47,6 +44,7 @@ public class Report implements Nameable {
     private String fragment;
     private Theme theme = Theme.LIGHT;
     private Navigation navigation = new Navigation(Theme.DARK);
+    private volatile Metadata metadata;
     private volatile Content content;
     private final List<Fragment> fragments = new ArrayList<>();
     private final Map<String, Object> attributes = new HashMap<>();
@@ -251,9 +249,16 @@ public class Report implements Nameable {
     }
 
     /**
+     * Returns the metadata of the report, available after the report was sent out (and stored).
+     *
+     * @return the metadata, empty if the report was not sent or it could not be stored
+     */
+    public Optional<Metadata> getMetadata() {
+        return Optional.ofNullable(metadata);
+    }
+
+    /**
      * Returns the content of the report, available after the report was sent out (and stored).
-     * <p>
-     * The content carries the archive (encrypted zip) as a resource, as it was attached to the report.
      *
      * @return the content, empty if the report was not sent or it could not be stored
      */
@@ -262,13 +267,16 @@ public class Report implements Nameable {
     }
 
     /**
-     * Changes the content of the report, after the report was sent out (and stored).
+     * Changes the metadata and the content of the report, after the report was sent out (and stored).
      *
-     * @param content the content
+     * @param metadata the metadata
+     * @param content  the content
      * @return self
      */
-    Report setContent(Content content) {
+    Report setStored(Metadata metadata, Content content) {
+        requireNonNull(metadata);
         requireNonNull(content);
+        this.metadata = metadata;
         this.content = content;
         return this;
     }
@@ -523,21 +531,21 @@ public class Report implements Nameable {
     }
 
     /**
-     * Holds the content of a report which was sent out.
+     * Describes a report which was sent out, without its content.
      * <p>
-     * The content is immutable; use the {@code withXXX} methods to derive a changed copy. The archive (the
-     * encrypted zip, or the full report when no password is configured) is stored separately and referenced
-     * by {@link #getArchiveId()}. The archive resource itself is not serialized; it is only attached
-     * when the content is created, or when it is looked up with {@link ReportService#getArchive(String)}.
+     * The metadata is immutable; use the {@code withXXX} methods to derive a changed copy. The content (the HTML of the
+     * summary and full report) and the archive (the encrypted zip, or the full report when no password is configured)
+     * are stored separately and referenced by {@link #getContentId()} and {@link #getArchiveId()}. They are only
+     * loaded on request, with {@link ReportService#getContent(String)} and {@link ReportService#getArchive(String)}.
      */
     @Getter
     @With
     @AllArgsConstructor
     @ToString
-    public static class Content implements Identifiable<String>, Nameable, Timestampable<LocalDateTime> {
+    public static class Metadata implements Identifiable<String>, Nameable, Timestampable<LocalDateTime> {
 
         /**
-         * The (unique) identifier of the report content.
+         * The (unique) identifier of the report.
          */
         private final String id;
 
@@ -552,6 +560,96 @@ public class Report implements Nameable {
         private final LocalDateTime createdAt;
 
         /**
+         * The size of the summary report (HTML), in bytes.
+         */
+        private final long summarySize;
+
+        /**
+         * The size of the full report (HTML), in bytes.
+         */
+        private final long contentSize;
+
+        /**
+         * The identifier of the content (the summary and the full report), null if no content is available.
+         */
+        private final String contentId;
+
+        /**
+         * The identifier of the archive (the encrypted zip) attached to the report, null if no archive is available.
+         */
+        private final String archiveId;
+
+        /**
+         * Creates the metadata of a new report, with a new identifier and the current time as creation time.
+         *
+         * @param name the name of the report
+         * @return a non-null instance
+         */
+        public static Metadata create(String name) {
+            requireNonNull(name);
+            return new Metadata(IdGenerator.get().nextAsString(), name, LocalDateTime.now(), 0, 0, null, null);
+        }
+
+        /**
+         * Used by serialization (Kryo) only; the state is restored from the serialized data.
+         */
+        public Metadata() {
+            this(null, null, null, 0, 0, null, null);
+        }
+
+        /**
+         * Returns a copy which references the given content and carries its sizes.
+         *
+         * @param content the content
+         * @return a new instance
+         */
+        public Metadata withContent(Content content) {
+            requireNonNull(content);
+            return withContentId(content.getId()).withSummarySize(getSize(content.getSummary()))
+                    .withContentSize(getSize(content.getContent()));
+        }
+
+        /**
+         * Returns whether the content is available for this report.
+         *
+         * @return {@code true} if the content is available, {@code false} otherwise
+         */
+        public boolean hasContent() {
+            return isNotEmpty(contentId);
+        }
+
+        /**
+         * Returns whether an archive is available for this report.
+         *
+         * @return {@code true} if an archive is available, {@code false} otherwise
+         */
+        public boolean hasArchive() {
+            return isNotEmpty(archiveId);
+        }
+
+        private static long getSize(String text) {
+            return text != null ? text.getBytes(StandardCharsets.UTF_8).length : 0;
+        }
+    }
+
+    /**
+     * Holds the content (the HTML of the summary and full report) of a report which was sent out.
+     * <p>
+     * The content is immutable; use the {@code withXXX} methods to derive a changed copy. The content is stored
+     * separately from {@link Metadata}, it is only looked up by identifier.
+     */
+    @Getter
+    @With
+    @AllArgsConstructor
+    @ToString
+    public static class Content implements Identifiable<String> {
+
+        /**
+         * The (unique) identifier of the report content.
+         */
+        private final String id;
+
+        /**
          * The summary report (HTML), the one sent in the body of the message.
          */
         @ToString.Exclude
@@ -564,41 +662,21 @@ public class Report implements Nameable {
         private final String content;
 
         /**
-         * The identifier of the archive (the encrypted zip) attached to the report, null if no archive is available.
-         */
-        private final String archiveId;
-
-        /**
-         * The archive attached to the report, not serialized.
-         */
-        @ToString.Exclude
-        private final transient Resource archive;
-
-        /**
-         * Creates a new report content, with a new identifier and the current time as creation time.
+         * Creates a new report content, with a new identifier.
          *
-         * @param name the name of the report
+         * @param summary the summary report (HTML)
+         * @param content the full report (HTML)
          * @return a non-null instance
          */
-        public static Content create(String name) {
-            requireNonNull(name);
-            return new Content(IdGenerator.get().nextAsString(), name, LocalDateTime.now(), null, null, null, null);
+        public static Content create(String summary, String content) {
+            return new Content(IdGenerator.get().nextAsString(), summary, content);
         }
 
         /**
          * Used by serialization (Kryo) only; the state is restored from the serialized data.
          */
         public Content() {
-            this(null, null, null, null, null, null, null);
-        }
-
-        /**
-         * Returns whether an archive is available for this report.
-         *
-         * @return {@code true} if an archive is available, {@code false} otherwise
-         */
-        public boolean hasArchive() {
-            return isNotEmpty(archiveId);
+            this(null, null, null);
         }
 
         /**
@@ -623,7 +701,7 @@ public class Report implements Nameable {
     /**
      * Holds the archive (encrypted zip) of a report which was sent out.
      * <p>
-     * The archive is stored separately from {@link Content}, it is only looked up by identifier.
+     * The archive is stored separately from {@link Metadata}, it is only looked up by identifier.
      */
     @Getter
     @ToString
