@@ -1,6 +1,6 @@
 /*
  * Spring Boot Admin UI extension: adds two tabs to the instance details page ("Health" sidebar section,
- * after "Report", Alerts first; the group and its icon are set up in argus-health-report.js):
+ * before "Report", Issues first; the group and its icon are set up in argus-health-report.js):
  *
  *   "Issues" (route instances/argus-issues) - active Argus issues
  *   "Alerts" (route instances/argus-alerts) - pending Argus alerts
@@ -554,7 +554,7 @@
         label: 'Issues',
         handle: createCountHandle(TYPES.issues, true),
         group: HEALTH_GROUP,
-        order: 953,
+        order: 952,
         component: createView(TYPES.issues),
         isEnabled: function (context) {
           return hasEndpoint(context.instance, 'issues');
@@ -586,7 +586,7 @@
         label: 'Alerts',
         handle: createCountHandle(TYPES.alerts, true),
         group: HEALTH_GROUP,
-        order: 952,
+        order: 953,
         component: createView(TYPES.alerts),
         isEnabled: function (context) {
           return hasEndpoint(context.instance, 'alerts');

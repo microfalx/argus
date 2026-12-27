@@ -168,7 +168,7 @@ acknowledged state) the log events were aggregated into.
 
 ## Diagnostics tabs
 
-The same diagnostics are available on each instance's detail page, as the last three tabs of its **Health**
+The same diagnostics are available on each instance's detail page, as the three tabs before **Report** in its **Health**
 section. **Thread Dump** and **VM Report** are collected as soon as the tab opens. **Memory Histogram** waits
 for the **Collect** button, because it triggers a full GC. **Collect again** takes a fresh one, and the last
 result of each instance stays in the tab (and in the dialog) until the page is reloaded.

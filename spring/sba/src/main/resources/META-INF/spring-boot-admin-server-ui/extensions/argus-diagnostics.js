@@ -6,7 +6,7 @@
  *   GET  actuator/diagnostics          the types which can be collected
  *   POST actuator/diagnostics/{type}   collects one (synchronously) and returns it, with its content
  *
- * Adds two tabs to the instance details page ("Health" sidebar section, after Report/Alerts/Issues; the group
+ * Adds two tabs to the instance details page ("Health" sidebar section, after Issues/Alerts, before Report; the group
  * and its icon are set up in argus-health-report.js):
  *
  *   "Thread Dump"      (route instances/argus-thread-dump) - collected when the tab opens
