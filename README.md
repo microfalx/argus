@@ -601,7 +601,8 @@ The `report` module renders a single, self-contained HTML page (Thymeleaf templa
 CSS/JS can be inlined instead of loaded from a CDN) that is organized into independent **fragments**, each
 contributed by a `Fragment.Provider` and rendered in isolation so one failing fragment doesn't take down the
 rest of the report. The report can be generated on demand, on a daily schedule, or automatically when issues
-of a given severity are detected (`ReportService`/`ReportSettings`), and — when a password is configured —
+of a given severity are detected or the health of the service is
+above high (`ReportService`/`ReportSettings`), and — when a password is configured —
 encrypted into a zip before being sent.
 
 > The screenshots below are taken from **Heimdall**, a Spring Boot service that embeds Argus, running in
@@ -775,7 +776,7 @@ does for `argus.report.token`.
 | `onNotice`                   | `false`                 | Send a report when a notice is detected.                                 |
 | `dailySchedule`              | `0 0 0 * * ?` (midnight)| CRON schedule of the daily report.                                       |
 | `withIssuesSchedule`         | every 6 hours           | CRON schedule of the report sent while the application has issues.      |
-| `withCriticalIssuesSchedule` | every 15 minutes        | CRON schedule of the report sent while the application has critical issues. |
+| `withCriticalIssuesSchedule` | every 15 minutes        | CRON schedule of the report sent while the application has critical issues or the health of the service is critical. |
 | `highIssuesThreshold`        | `10`                    | Number of non-critical issues that triggers the issues report.           |
 | `criticalIssuesThreshold`    | `1`                     | Number of critical issues that triggers the critical report.             |
 | `recipients`                 | all admins              | Comma-separated email addresses that receive the report.                 |

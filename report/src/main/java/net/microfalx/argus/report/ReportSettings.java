@@ -46,7 +46,8 @@ public class ReportSettings {
     /**
      * The critical report schedule in CRON format.
      * <p>
-     * A report when application has critical issues is sent at this time.
+     * A report when application has critical issues, or the health of the service is critical,
+     * is sent at this time.
      */
     private String withCriticalIssuesSchedule = "0 0/15 * ? * * *";
 

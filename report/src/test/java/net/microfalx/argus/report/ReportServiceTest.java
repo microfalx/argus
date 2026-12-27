@@ -2,6 +2,10 @@ package net.microfalx.argus.report;
 
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.model.FileHeader;
+import net.microfalx.argus.api.Health;
+import net.microfalx.argus.api.HealthService;
+import net.microfalx.argus.api.Issue;
+import net.microfalx.argus.api.Resource.Type;
 import net.microfalx.argus.report.fragment.LoggerProvider;
 import net.microfalx.lang.JvmUtils;
 import net.microfalx.lang.annotation.Provider;
@@ -9,6 +13,8 @@ import net.microfalx.resource.MimeType;
 import net.microfalx.resource.Resource;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,8 +25,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.lenient;
 
 class ReportServiceTest extends AbstractReportServiceTestCase {
 
@@ -152,6 +160,46 @@ class ReportServiceTest extends AbstractReportServiceTestCase {
         Report report = reportService.createReport();
         assertNotNull(report);
         assertEquals(6, report.getFragments().size());
+    }
+
+    @Test
+    void sendWhenUnhealthy() {
+        assertReportSent(checkIssues(Issue.Severity.CRITICAL, 1.9f), "Unhealthy");
+        // still unhealthy, the issues are not reported as resolved
+        Assertions.assertThat(checkIssues(Issue.Severity.MEDIUM, 1.9f)).isEmpty();
+        assertReportSent(checkIssues(Issue.Severity.CRITICAL, Health.MAX), "Resolved");
+        Assertions.assertThat(checkIssues(Issue.Severity.CRITICAL, Health.MAX)).isEmpty();
+    }
+
+    @Test
+    void doNotSendWhenHealthIsNotCritical() {
+        Assertions.assertThat(checkIssues(Issue.Severity.CRITICAL, Health.BAD)).isEmpty();
+    }
+
+    private static void assertReportSent(List<String> reports, String suffix) {
+        assertEquals(1, reports.size());
+        Assertions.assertThat(reports.getFirst()).contains("- " + suffix + " (");
+    }
+
+    /**
+     * Runs the check with a given service health, with the thresholds for issues out of reach.
+     *
+     * @return the names of the reports sent by the check
+     */
+    private List<String> checkIssues(Issue.Severity severity, float score) {
+        reportService.setSettings(reportService.getSettings().withCriticalIssuesThreshold(Integer.MAX_VALUE)
+                .withHighIssuesThreshold(Integer.MAX_VALUE));
+        Set<String> previous = reportService.getReports().stream().map(Report.Metadata::getId).collect(Collectors.toSet());
+        Health health = new Health();
+        health.update("Test", "Item", score);
+        HealthService healthService = Mockito.spy(HealthService.getInstance());
+        lenient().doReturn(health).when(healthService).getHealth(Type.SERVICE);
+        try (MockedStatic<HealthService> mocked = Mockito.mockStatic(HealthService.class)) {
+            mocked.when(HealthService::getInstance).thenReturn(healthService);
+            reportService.extractAndSendIssues(severity);
+        }
+        return reportService.getReports().stream().filter(metadata -> !previous.contains(metadata.getId()))
+                .map(Report.Metadata::getName).toList();
     }
 
     @Provider

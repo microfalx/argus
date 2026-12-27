@@ -5,6 +5,8 @@ import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.io.outputstream.ZipOutputStream;
 import net.lingala.zip4j.model.ZipParameters;
+import net.microfalx.argus.api.Health;
+import net.microfalx.argus.api.HealthService;
 import net.microfalx.argus.api.Issue;
 import net.microfalx.argus.api.IssueListener;
 import net.microfalx.argus.api.LoggerEvent;
@@ -53,6 +55,7 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 import static net.lingala.zip4j.model.enums.CompressionLevel.MAXIMUM;
 import static net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE;
 import static net.lingala.zip4j.model.enums.EncryptionMethod.ZIP_STANDARD;
+import static net.microfalx.argus.api.Resource.Type.SERVICE;
 import static net.microfalx.argus.report.ReportHelper.METRICS;
 import static net.microfalx.argus.report.Template.APPLICATION_VARIABLE;
 import static net.microfalx.lang.ArgumentUtils.requireNonNull;
@@ -723,7 +726,7 @@ public class ReportService extends AbstractService implements Initializable {
         outputZipStream.closeEntry();
     }
 
-    private void extractAndSendIssues(Issue.Severity severity) {
+    void extractAndSendIssues(Issue.Severity severity) {
         METRICS.count("Check Issues: " + severity.name());
         updateIssuesCache();
         String suffix = null;
@@ -744,11 +747,13 @@ public class ReportService extends AbstractService implements Initializable {
                 if (hasCritical || hasHigh) suffix = hasCritical ? "Critical Issues" : "Important Issues";
             }
         }
+        // no issues to report, but the health of the service is critical
+        if (suffix == null && severity == Issue.Severity.CRITICAL && isUnhealthy()) suffix = "Unhealthy";
         if (suffix != null) {
             METRICS.count("Sent: " + severity.name());
             send(Duration.ofHours(1), suffix);
             if (severity != Issue.Severity.NOTICE) issuesReportSent.set(true);
-        } else if (severity != Issue.Severity.NOTICE && issuesReportSent.compareAndSet(true, false)) {
+        } else if (severity != Issue.Severity.NOTICE && !isUnhealthy() && issuesReportSent.compareAndSet(true, false)) {
             // an issues report was sent previously, and now there is nothing to report, let administrators know
             METRICS.count("Sent: Resolved");
             LOGGER.info("Issues reported previously are resolved, send report");
@@ -760,6 +765,15 @@ public class ReportService extends AbstractService implements Initializable {
                 throw e;
             }
         }
+    }
+
+    /**
+     * Returns whether the current health of the service has a high severity.
+     *
+     * @return {@code true} if high, {@code false} otherwise
+     */
+    private boolean isUnhealthy() {
+        return HealthService.getInstance().getHealth(SERVICE).getSeverity() == Health.Severity.HIGH;
     }
 
     private synchronized void updateIssuesCache() {
