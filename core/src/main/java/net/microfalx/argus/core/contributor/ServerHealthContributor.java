@@ -67,7 +67,10 @@ public class ServerHealthContributor extends AbstractHealthContributor {
             if (!isPhysical(fileStore)) continue;
             float usedPercent = getUsedPercent(fileStore);
             if (usedPercent < 0) continue;
-            health.update(asPercentageItem(FILE_SYSTEM, usedPercent).withName(fileStore.name()));
+            Health.Item fsItem = asPercentageItem(FILE_SYSTEM, usedPercent).withName(fileStore.name());
+            fsItem = fsItem.withDescription(fsItem.getDescription() + ", Type:" + fileStore.type()
+                    + ", Read-Only:" + fileStore.isReadOnly());
+            health.update(fsItem);
         }
     }
 
