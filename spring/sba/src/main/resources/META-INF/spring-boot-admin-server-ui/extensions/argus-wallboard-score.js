@@ -281,21 +281,19 @@
     if (short && short !== text) urlElement.textContent = short;
   }
 
-  // How long the instance has been running, on its own line above its version. It lives inside SBA's version
-  // element, whose content Vue replaces when the version changes; it is then added again. It is always the last child,
-  // the stylesheet shows it first.
+  // How long the instance has been running, in the row of the instance URL, above its version (which is in
+  // the row of the instance id). The stylesheet places it in SBA's grid, so it is simply the last child.
   function upsertUptime(info, uptime) {
-    var version = info.querySelector(':scope > .instance-version');
-    if (!version) return;
-    var existing = version.querySelector(':scope > .argus-uptime');
+    var existing = info.querySelector(':scope > .argus-uptime');
     if (!uptime) {
       if (existing) existing.remove();
       return;
     }
     if (!existing) {
       existing = document.createElement('span');
-      existing.className = 'argus-uptime';
-      version.appendChild(existing);
+      // Aligned like SBA's version element.
+      existing.className = 'argus-uptime text-right lg:text-left';
+      info.appendChild(existing);
     }
     setText(existing, 'Uptime: ' + uptime.duration);
     var startedAt = new Date(uptime.startedAt);

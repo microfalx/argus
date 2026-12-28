@@ -123,21 +123,26 @@
   padding-bottom: 0.1rem;
 }
 
-/* Per-instance row: the uptime on its own line above the version. */
+/* Per-instance row: keep the version on a single line. */
 .instance-version {
   white-space: nowrap !important;
 }
 
-/* The uptime is the last child of SBA's version element (after the text managed by Vue), so the order is reversed. */
-.instance-version:has(> .argus-uptime) {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
+/* Per-instance row: "Uptime: 3d 4h" in the second column of SBA's grid, next to the URL and above the version; same
+   font as the version. */
+.argus-uptime {
+  grid-area: 1 / 2;
+  font-size: 0.75rem;
+  font-weight: 300;
+  line-height: 1rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Per-instance row: "Uptime: 3d 4h" above the version, in SBA's own version element. */
-.argus-uptime {
-  font-variant-numeric: tabular-nums;
+/* SBA stretches the URL over both columns (inline style); leave the second one to the uptime. */
+.instance-item-information:has(> .argus-uptime) > div:first-child {
+  grid-area: 1 / 1 !important;
+  min-width: 0;
 }
 
 /* Per-instance row: JVM "Eden: used / max" over "Tenured: used / max", stacked and separated like the logs
