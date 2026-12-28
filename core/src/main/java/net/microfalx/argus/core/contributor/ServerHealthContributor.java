@@ -5,6 +5,7 @@ import net.microfalx.argus.api.Resource;
 import net.microfalx.argus.api.Thresholds;
 import net.microfalx.argus.api.Unit;
 import net.microfalx.jvm.ServerMetrics;
+import net.microfalx.jvm.model.FileSystem;
 import net.microfalx.lang.JvmUtils;
 import net.microfalx.lang.NumberUtils;
 import net.microfalx.lang.StringUtils;
@@ -62,72 +63,15 @@ public class ServerHealthContributor extends AbstractHealthContributor {
     }
 
     public void updateFileSystem(Health health, ServerMetrics metrics) {
-        Iterable<FileStore> fileStores = FileSystems.getDefault().getFileStores();
-        for (FileStore fileStore : fileStores) {
-            if (!isPhysical(fileStore)) continue;
-            float usedPercent = getUsedPercent(fileStore);
+        Iterable<FileSystem> fileSystems = metrics.getLast().getFileSystems();
+        for (FileSystem fileSystem : fileSystems) {
+            float usedPercent = fileSystem.getUsedPercent();
             if (usedPercent < 0) continue;
-            Health.Item fsItem = asPercentageItem(FILE_SYSTEM, usedPercent).withName(fileStore.name());
-            fsItem = fsItem.withDescription(fsItem.getDescription() + ", Type:" + fileStore.type()
-                    + ", Read-Only:" + fileStore.isReadOnly());
+            Health.Item fsItem = asPercentageItem(FILE_SYSTEM, usedPercent).withName(fileSystem.getMount());
+            fsItem = fsItem.withDescription(fsItem.getDescription() + ", Type:" + fileSystem.getTypeName()
+                    + ", Description:" + fileSystem.getDescription());
             health.update(fsItem);
         }
-    }
-
-    private boolean isPhysical(FileStore fileStore) {
-        try {
-            if (fileStore.getTotalSpace() <= 0) return false;
-        } catch (IOException e) {
-            return false;
-        }
-
-        String type = normalize(fileStore.type());
-        String name = normalize(fileStore.name());
-
-        if (JvmUtils.isWindows()) {
-            return WINDOWS_LOCAL_TYPES.contains(type);
-        } else {
-            // unless Windows, Linux like OS
-            if (LINUX_PHYSICAL_KEYS.contains(type + "|" + name)) return true;
-            return name.startsWith("/dev/") || name.startsWith("uuid=")
-                    || !LINUX_VIRTUAL_TYPES.contains(type);
-        }
-    }
-
-    private float getUsedPercent(FileStore fileStore) {
-        try {
-            return NumberUtils.percent(fileStore.getTotalSpace() - fileStore.getUsableSpace(), fileStore.getTotalSpace());
-        } catch (IOException e) {
-            return -1f;
-        }
-    }
-
-    private static String normalize(String value) {
-        return StringUtils.emptyIfNull(value).trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static Set<String> loadLinuxPhysicalKeys() {
-        Set<String> keys = new HashSet<>();
-        if (!JvmUtils.isLinux()) return keys;
-        Path mountInfoPath = Path.of("/proc/self/mountinfo");
-        if (!Files.isReadable(mountInfoPath)) return keys;
-        try {
-            for (String line : Files.readAllLines(mountInfoPath)) {
-                String[] parts = line.split(" - ", 2);
-                if (parts.length != 2) continue;
-                String[] right = parts[1].split("\\s+");
-                if (right.length < 2) continue;
-                String type = normalize(right[0]);
-                String source = normalize(right[1]);
-                if (LINUX_VIRTUAL_TYPES.contains(type)) continue;
-                if (source.startsWith("/dev/") || source.startsWith("uuid=")) {
-                    keys.add(type + "|" + source);
-                }
-            }
-        } catch (Exception ignored) {
-            // Fallback to file store name heuristics when mountinfo cannot be read.
-        }
-        return keys;
     }
 
     @Override
@@ -142,14 +86,6 @@ public class ServerHealthContributor extends AbstractHealthContributor {
     private static volatile Thresholds CPU_IO_WAIT = Thresholds.create("I/O Wait", 5f, 15f, Unit.PERCENT).withId("server.cpu.io.wait").withGroup(CPU_GROUP);
 
     private static volatile Thresholds FILE_SYSTEM = Thresholds.create("File System", 80f, 90f, Unit.PERCENT).withId("server.file.system").withGroup(FILE_SYSTEM_GROUP);
-
-    private static final Set<String> WINDOWS_LOCAL_TYPES = Set.of("ntfs", "fat", "fat32", "exfat", "refs");
-    private static final Set<String> LINUX_VIRTUAL_TYPES = Set.of(
-            "autofs", "bpf", "cgroup", "cgroup2", "configfs", "debugfs", "devpts", "devtmpfs", "fusectl",
-            "hugetlbfs", "mqueue", "nsfs", "overlay", "proc", "procfs", "pstore", "ramfs", "securityfs",
-            "squashfs", "sysfs", "tmpfs", "tracefs"
-    );
-    private static final Set<String> LINUX_PHYSICAL_KEYS = loadLinuxPhysicalKeys();
 
     public static final Metric SCORE_METRIC = Metric.get(ServerMetrics.METRIC_PREFIX + "score").withGroup("Health").withDisplayName("Server Score");
 }
