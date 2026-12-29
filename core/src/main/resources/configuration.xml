@@ -23,8 +23,17 @@
         <item key="cpu.system" name="System" default="5%,15%" description="Thresholds for the system CPU usage (%)"/>
         <item key="cpu.nice" name="Nice" default="85%,95%" description="Thresholds for the nice CPU usage (%)"/>
         <item key="cpu.io.wait" name="I/O Wait" default="5%,15%" description="Thresholds for the I/O wait CPU usage (%)"/>
+        <item key="cpu.stolen" name="Stolen" default="5%,15%" description="Thresholds for the CPU used by other virtual machines (%)"/>
+
+        <item key="load.5" name="5 Minutes" separator="Load" default="100%,200%" description="Thresholds for the 5 minutes load, relative to the number of CPU threads (%)"/>
+
+        <item key="memory.used" name="Used" separator="Memory" default="85%,95%" description="Thresholds for the server memory usage (%)"/>
+        <item key="memory.swap" name="Swap" default="50%,80%" description="Thresholds for the swap usage (%)"/>
+
+        <item key="disk.queue" name="Queue" separator="Disk" default="16,32" description="Thresholds for the number of I/O requests queued by a disk"/>
 
         <item key="file.system" name="File System" separator="File System" default="80%,90%" description="Thresholds for the file system usage (%)"/>
+        <item key="file.inodes" name="Inodes" default="80%,90%" description="Thresholds for the file system inodes usage (%)"/>
     </group>
 
     <group key="health.thresholds.jvm" name="JVM" section="Health Thresholds" description="Health thresholds for the JVM, each entry holds the warning and error threshold as '&lt;warn&gt;,&lt;error&gt;'">
