@@ -111,7 +111,9 @@ public class ReportHelper {
 
     public String formatScore(float score) {
         if (DEMO_TRENDS) score = getDemoScore();
-        if (score == Health.MAX) {
+        if (score == Health.NA) {
+            return StringUtils.NA_STRING;
+        } else if (score == Health.MAX) {
             return formatNumber(10);
         } else {
             return formatNumber(score);
@@ -243,17 +245,17 @@ public class ReportHelper {
     }
 
     public String getTrendGlyph(Health.Item item) {
-        if (item == null) return EMPTY_STRING;
+        if (item == null || isMissing(item.getScore())) return EMPTY_STRING;
         return getTrendGlyph(item.getTrend());
     }
 
     public String getTrendGlyph(Health.Group group) {
-        if (group == null) return EMPTY_STRING;
+        if (group == null || isMissing(group.getScore())) return EMPTY_STRING;
         return getTrendGlyph(group.getTrend());
     }
 
     public String getTrendGlyph(Resource resource) {
-        if (resource == null) return EMPTY_STRING;
+        if (resource == null || isMissing(resource.getHealth().getScore())) return EMPTY_STRING;
         return getTrendGlyph(resource.getHealth().getTrend());
     }
 
@@ -360,6 +362,10 @@ public class ReportHelper {
             text = String.format("%d", valueAsLong);
         }
         return text;
+    }
+
+    private static boolean isMissing(float score) {
+        return !DEMO_TRENDS && score == Health.NA;
     }
 
     private Trend getDemoTrend() {

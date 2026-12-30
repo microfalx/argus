@@ -24,6 +24,7 @@ import static net.microfalx.lang.ArgumentUtils.requireNotEmpty;
 import static net.microfalx.lang.CollectionUtils.*;
 import static net.microfalx.lang.FormatterUtils.formatNumber;
 import static net.microfalx.lang.StringUtils.EMPTY_STRING;
+import static net.microfalx.lang.StringUtils.NA_STRING;
 import static net.microfalx.lang.StringUtils.toIdentifier;
 
 /**
@@ -344,6 +345,8 @@ public final class Health extends IdentityAware<String> implements Timestampable
      * <p>
      * With {@link RichText.Format#ANSI} or {@link RichText.Format#HTML}, the score of each item  is colored
      * based on its {@link Severity severity}; with {@link RichText.Format#TEXT}, the report  is plain text.
+     * <p>
+     * The report ends with a legend, which explains the trends and the markers used by the report.
      *
      * @param format the format of the report
      * @return a non-null instance
@@ -351,13 +354,15 @@ public final class Health extends IdentityAware<String> implements Timestampable
     public String getReport(RichText.Format format) {
         requireNonNull(format);
         Report report = new Report(format);
-        Item lowestItem = getLowest().orElse(null);
-        Group lowestGroup = lowestItem != null ? groups.values().stream()
-                .filter(g -> g.getItems().contains(lowestItem))
-                .findFirst().orElse(null) : null;
+        // only items which are part of the report can be highlighted
+        Item lowestItem = groups.values().stream()
+                .flatMap(group -> group.getItems(true).stream())
+                .filter(item -> item.getScore() != NA && item.shouldReport())
+                .min(Comparator.comparing(Item::getScore)).orElse(null);
         groups.values().stream()
                 .sorted(Comparator.comparingInt(g -> g.order))
-                .forEach(group -> group.report(report, lowestItem, group == lowestGroup, 1));
+                .forEach(group -> group.report(report, lowestItem, 1));
+        report.legend();
         return report.render();
     }
 
@@ -468,6 +473,8 @@ public final class Health extends IdentityAware<String> implements Timestampable
 
     /**
      * Converts a score to a rich text, with the score colored based on its severity.
+     * <p>
+     * A score which is not available ({@link #NA}) is rendered as {@code N/A}.
      *
      * @param score the score
      * @return a non-null instance
@@ -476,7 +483,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
         Severity severity = toSeverity(score);
         RichText text = RichText.create().fg(toColor(severity));
         if (severity == Severity.CRITICAL) text.bold();
-        return text.a(formatNumber(score, 1));
+        return text.a(score == NA ? NA_STRING : formatNumber(score, 1));
     }
 
     /**
@@ -834,16 +841,18 @@ public final class Health extends IdentityAware<String> implements Timestampable
         /**
          * Writes a report for this group to the provided report.
          * <p>
-         * The group header is prefixed with {@code *} if {@code isLowest} is {@code true}.
-         * Each item is indented and prefixed with {@code *} if it is the globally lowest item.
+         * The item with the lowest score is tagged with {@link Report#LOWEST_GLYPH}, together with all the groups
+         * which lead to it.
          *
          * @param report     the report to write to
          * @param lowestItem the item with the lowest score across all groups (may be {@code null})
-         * @param isLowest   {@code true} if this group contains the globally lowest item
+         * @param depth      the depth of the group, starting with 1
          */
-        void report(Report report, Item lowestItem, boolean isLowest, int depth) {
-            String lowestSuffix = isLowest ? " (*)" : EMPTY_STRING;
-            String finalName = getName() + lowestSuffix;
+        void report(Report report, Item lowestItem, int depth) {
+            String lowestSuffix = " " + Report.LOWEST_GLYPH;
+            boolean isLowest = lowestItem != null && getItems(true).stream().anyMatch(item -> item == lowestItem);
+            String finalName = isLowest ? getName() + lowestSuffix : getName();
+            if (isLowest) report.hasLowest = true;
             if (depth > 1) {
                 report.line(RichText.create().bullet().a(finalName));
             } else {
@@ -853,7 +862,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
             groups.values().stream()
                     .sorted(Comparator.comparingInt(g -> g.order))
                     .forEach(group -> {
-                        group.report(report, lowestItem, isLowest, depth + 1);
+                        group.report(report, lowestItem, depth + 1);
                     });
             for (Item item : items) {
                 if (!item.shouldReport()) continue;
@@ -864,7 +873,9 @@ public final class Health extends IdentityAware<String> implements Timestampable
                 } else {
                     line.bullet();
                 }
-                line.a(item.toRichText());
+                Trend scoreTrend = item.getScoreTrend();
+                report.trends.add(scoreTrend);
+                line.a(item.toRichText(null, scoreTrend));
                 if (isLowestItem) line.a(lowestSuffix);
                 report.line(line);
             }
@@ -1091,14 +1102,23 @@ public final class Health extends IdentityAware<String> implements Timestampable
          * @return a non-null instance
          */
         public RichText toRichText(String path) {
+            return toRichText(path, getScoreTrend());
+        }
+
+        private RichText toRichText(String path, Trend scoreTrend) {
             String name = StringUtils.isNotEmpty(path) ? path + "/" + getName() : getName();
             RichText text = RichText.create().a(name).a(": ").a(scoreToRichText(getScore()));
-            // use the field, the getter would create a summary which has no trend anyway
-            Trend scoreTrend = trend != null ? trend.getTrend() : Trend.UNKNOWN;
             if (scoreTrend != Trend.UNKNOWN) text.a(" ").a(scoreTrend.toText());
             String description = getDescription();
             if (description != null && !description.isEmpty()) text.a(" (").a(description).a(")");
             return text;
+        }
+
+        private Trend getScoreTrend() {
+            // without a score, there is nothing to follow
+            if (getScore() == NA) return Trend.UNKNOWN;
+            // use the field, the getter would create a summary which has no trend anyway
+            return trend != null ? trend.getTrend() : Trend.UNKNOWN;
         }
 
         /**
@@ -1441,8 +1461,15 @@ public final class Health extends IdentityAware<String> implements Timestampable
 
         private static final int INDENT_STEP = 2;
 
+        /**
+         * Tags the item with the lowest score and the groups which lead to it.
+         */
+        private static final String LOWEST_GLYPH = "⚑";
+
         private final RichText.Format format;
         private final List<RichText> lines = new ArrayList<>();
+        private final Set<Trend> trends = EnumSet.noneOf(Trend.class);
+        private boolean hasLowest;
         private int indent;
 
         private Report(RichText.Format format) {
@@ -1461,6 +1488,21 @@ public final class Health extends IdentityAware<String> implements Timestampable
             // HTML collapses regular spaces, so indent with non-breaking spaces
             char space = format == RichText.Format.HTML ? ' ' : ' ';
             lines.add(RichText.of(String.valueOf(space).repeat(indent)).a(text));
+        }
+
+        /**
+         * Adds a legend with the trends and the markers used by the report, if there are any.
+         */
+        void legend() {
+            List<String> entries = new ArrayList<>();
+            for (Trend trend : trends) {
+                if (trend == Trend.UNKNOWN) continue;
+                entries.add(trend.toText() + " " + trend.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+            }
+            if (hasLowest) entries.add(LOWEST_GLYPH + " lowest score");
+            if (entries.isEmpty()) return;
+            line(RichText.create());
+            line(RichText.dim("Legend: " + String.join(", ", entries)));
         }
 
         String render() {

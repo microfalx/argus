@@ -199,15 +199,15 @@ class HealthTest {
 
         String report = health.getReport();
 
-        // The Messaging group has the lowest score, so it should be marked with *
-        assertThat(report).contains("Messaging (*)");
-        // The Broker item has the lowest score overall, so it should be marked with *
-        assertThat(report).doesNotContain("Broker (*)");
-        // Database group is not the lowest, so it should NOT be marked with *
-        assertThat(report).doesNotContain("Database (*)");
+        // The Messaging group has the lowest score, so it should be marked with ⚑
+        assertThat(report).contains("Messaging ⚑");
+        // The Broker item has the lowest score overall, so it should be marked with ⚑
+        assertThat(report).doesNotContain("Broker ⚑");
+        // Database group is not the lowest, so it should NOT be marked with ⚑
+        assertThat(report).doesNotContain("Database ⚑");
         // Connections and Latency items are not the globally lowest
-        assertThat(report).doesNotContain("Connections (*)");
-        assertThat(report).doesNotContain("Latency (*)");
+        assertThat(report).doesNotContain("Connections ⚑");
+        assertThat(report).doesNotContain("Latency ⚑");
         // Groups are sorted by order; Database was added first (order 0), Messaging second (order 10)
         assertThat(report.indexOf("Database")).isLessThan(report.indexOf("Messaging"));
     }
@@ -221,7 +221,7 @@ class HealthTest {
         health.getGroup("JVM").getGroup("Memory").update("Heap", 2.5f);
 
         String report = health.getReport();
-        assertThat(report).contains("Broker: 1.8 (*)").contains("Heap: 2.5");
+        assertThat(report).contains("Broker: 1.8 ⚑").contains("Heap: 2.5");
     }
 
 
@@ -235,7 +235,45 @@ class HealthTest {
         String report = health.getReport();
         assertThat(report).contains("Connections: 4.5 ⇊").contains("Latency: 8.0 ⇈").containsPattern("Pool: 9\\.0(\\n|$)");
         assertThat(health.getReport(RichText.Format.HTML)).contains("⇊").contains("⇈");
-        assertThat(health.getWorstItemsReport(RichText.Format.TEXT)).contains("Database/Connections: 4.5 ⇊");
+        assertThat(health.getWorstItemsReport(RichText.Format.TEXT)).contains("Database/Connections: 4.5 ⇊")
+                .doesNotContain("Legend");
+    }
+
+    @Test
+    void getReportHighlightsLowestItemInSubgroup() {
+        Health health = new Health();
+        health.update("Database", "Connections", 4.5f);
+        health.getGroup("JVM").getGroup("CPU").update("Total", 8f);
+        health.getGroup("JVM").getGroup("Memory").update("Heap", 2.5f);
+        health.getGroup("JVM").getGroup("Memory").update("Eden", 6f);
+
+        String report = health.getReport();
+        assertThat(report).contains("JVM ⚑\n").contains("Memory ⚑\n").contains("Heap: 2.5 ⚑\n")
+                .endsWith("Legend: ⚑ lowest score");
+        // the path to the item, the item and the legend
+        assertThat(report.chars().filter(c -> c == '⚑').count()).isEqualTo(4);
+    }
+
+    @Test
+    void getReportShowsMissingScores() {
+        Health health = new Health();
+        health.update("JVM", "Metaspace", Health.NA).setTrend(createTrend(0, 0, 0, 0, 0));
+        health.update("JVM", "Heap", 6f);
+
+        assertThat(health.getReport()).contains("Metaspace: N/A\n").contains("Heap: 6.0 ⚑")
+                .endsWith("Legend: ⚑ lowest score");
+    }
+
+    @Test
+    void getReportEndsWithLegend() {
+        Health health = new Health();
+        health.update("Database", "Connections", 4.5f).setTrend(createTrend(9, 8, 7, 6, 4.5f));
+        health.update("Database", "Latency", 8f).setTrend(createTrend(8, 8, 8, 8, 8));
+        health.update("Database", "Pool", 9f).setTrend(createTrend(9, 9));
+
+        String legend = "Legend: ⇊ sharply worsening, → stable, ⚑ lowest score";
+        assertThat(health.getReport()).endsWith("\n\n" + legend);
+        assertThat(health.getReport(RichText.Format.HTML)).contains("<br><br>").contains(legend);
     }
 
     private TrendStatisticalSummary createTrend(float... scores) {
