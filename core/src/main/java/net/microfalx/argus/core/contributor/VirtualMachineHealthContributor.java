@@ -15,6 +15,7 @@ import net.microfalx.lang.annotation.Provider;
 import net.microfalx.lang.annotation.Tag;
 import net.microfalx.metrics.Batch;
 import net.microfalx.metrics.Metric;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 
@@ -37,8 +38,8 @@ public class VirtualMachineHealthContributor extends AbstractHealthContributor i
 
     private final Duration longAverage = Duration.ofHours(1);
 
-    private final MutableStatisticalSummary threadsSummary = new TimeWindowStatisticalSummary(longAverage);
-    private final MutableStatisticalSummary fileDescriptorsSummary = new TimeWindowStatisticalSummary(longAverage);
+    private final MutableStatisticalSummary threadsSummary = new TimeWindowStatisticalSummary(longAverage).setDirection(Direction.LOWER_IS_BETTER);
+    private final MutableStatisticalSummary fileDescriptorsSummary = new TimeWindowStatisticalSummary(longAverage).setDirection(Direction.LOWER_IS_BETTER);
 
     @Override
     public String getName() {

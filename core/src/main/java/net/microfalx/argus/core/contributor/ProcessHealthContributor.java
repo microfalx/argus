@@ -11,6 +11,7 @@ import net.microfalx.jvm.model.VirtualMachine;
 import net.microfalx.lang.annotation.Order;
 import net.microfalx.lang.annotation.Provider;
 import net.microfalx.lang.annotation.Tag;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 
@@ -37,8 +38,8 @@ public class ProcessHealthContributor extends AbstractHealthContributor {
 
     private final Duration averageInterval = Health.METRICS_WINDOW;
 
-    private final MutableStatisticalSummary cpuSummary = new TimeWindowStatisticalSummary(averageInterval);
-    private final MutableStatisticalSummary memorySummary = new TimeWindowStatisticalSummary(averageInterval);
+    private final MutableStatisticalSummary cpuSummary = new TimeWindowStatisticalSummary(averageInterval).setDirection(Direction.LOWER_IS_BETTER);
+    private final MutableStatisticalSummary memorySummary = new TimeWindowStatisticalSummary(averageInterval).setDirection(Direction.LOWER_IS_BETTER);
 
     @Override
     public String getName() {

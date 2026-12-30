@@ -1,5 +1,6 @@
 package net.microfalx.argus.api;
 
+import net.microfalx.metrics.statistics.Direction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -71,6 +72,15 @@ class FailureTest {
         faiure.register();
         assertEquals(1, Failure.getExceptionCounts().get(IOException.class).getWarningCount());
         assertEquals(1, Failure.getTypeCounts().get(Failure.Type.NETWORK).getWarningCount());
+    }
+
+    @Test
+    void trendDirection() {
+        Failure failure = Failure.of(new IOException("Bad"));
+        failure.register();
+        failure.withSeverity(Failure.Severity.WARNING).register();
+        assertEquals(Direction.LOWER_IS_BETTER, Failure.getTypeErrorsTrend().get(Failure.Type.NETWORK).getDirection());
+        assertEquals(Direction.LOWER_IS_BETTER, Failure.getTypeWarningsTrend().get(Failure.Type.NETWORK).getDirection());
     }
 
     public static class MyException extends RuntimeException {

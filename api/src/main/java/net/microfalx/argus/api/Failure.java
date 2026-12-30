@@ -11,6 +11,7 @@ import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 import net.microfalx.lang.*;
 import net.microfalx.metrics.Metrics;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
@@ -21,34 +22,9 @@ import javax.crypto.NoSuchPaddingException;
 import javax.naming.NameNotFoundException;
 import javax.naming.ServiceUnavailableException;
 import javax.naming.directory.NoSuchAttributeException;
-import javax.net.ssl.SSLException;
-import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLKeyException;
-import javax.net.ssl.SSLPeerUnverifiedException;
-import javax.net.ssl.SSLProtocolException;
-import javax.security.auth.login.AccountException;
-import javax.security.auth.login.AccountExpiredException;
-import javax.security.auth.login.AccountLockedException;
-import javax.security.auth.login.AccountNotFoundException;
-import javax.security.auth.login.CredentialException;
-import javax.security.auth.login.CredentialExpiredException;
-import javax.security.auth.login.CredentialNotFoundException;
-import javax.security.auth.login.FailedLoginException;
-import javax.security.auth.login.LoginException;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.InterruptedIOException;
-import java.io.InvalidClassException;
-import java.io.InvalidObjectException;
-import java.io.NotSerializableException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.io.OptionalDataException;
-import java.io.StreamCorruptedException;
-import java.io.UTFDataFormatException;
+import javax.net.ssl.*;
+import javax.security.auth.login.*;
+import java.io.*;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.net.*;
@@ -57,61 +33,20 @@ import java.net.http.HttpTimeoutException;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
-import java.nio.channels.AsynchronousCloseException;
-import java.nio.channels.ClosedByInterruptException;
-import java.nio.channels.ClosedChannelException;
-import java.nio.channels.FileLockInterruptionException;
-import java.nio.channels.InterruptedByTimeoutException;
-import java.nio.channels.NotYetConnectedException;
-import java.nio.channels.OverlappingFileLockException;
-import java.nio.channels.UnresolvedAddressException;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.IllegalCharsetNameException;
-import java.nio.charset.MalformedInputException;
-import java.nio.charset.UnmappableCharacterException;
-import java.nio.charset.UnsupportedCharsetException;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.DirectoryNotEmptyException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystemNotFoundException;
-import java.nio.file.InvalidPathException;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.NotDirectoryException;
-import java.nio.file.NotLinkException;
-import java.nio.file.ProviderNotFoundException;
-import java.nio.file.ReadOnlyFileSystemException;
-import java.security.InvalidKeyException;
-import java.security.KeyStoreException;
-import java.security.NoSuchAlgorithmException;
-import java.security.NoSuchProviderException;
-import java.security.SignatureException;
-import java.security.UnrecoverableKeyException;
+import java.nio.channels.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.security.*;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
-import java.sql.SQLDataException;
-import java.sql.SQLFeatureNotSupportedException;
-import java.sql.SQLIntegrityConstraintViolationException;
-import java.sql.SQLInvalidAuthorizationSpecException;
-import java.sql.SQLNonTransientConnectionException;
-import java.sql.SQLNonTransientException;
-import java.sql.SQLRecoverableException;
-import java.sql.SQLSyntaxErrorException;
-import java.sql.SQLTimeoutException;
-import java.sql.SQLTransactionRollbackException;
-import java.sql.SQLTransientConnectionException;
-import java.sql.SQLTransientException;
+import java.sql.*;
 import java.time.DateTimeException;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.*;
-import java.util.concurrent.BrokenBarrierException;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarException;
 import java.util.regex.PatternSyntaxException;
@@ -264,7 +199,7 @@ public final class Failure {
             }
             FAILURE_BY_TYPE_WARN.count(typeName);
             FAILURE_BY_EXCEPTION_WARN.count(exceptionClassName);
-            increment(typeWarningsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW)));
+            increment(typeWarningsTrend.computeIfAbsent(type, key -> createTrend()));
         } else {
             getCounts(type).incrementErrorCount(rootThrowable);
             if (exceptionClass != null) {
@@ -272,7 +207,7 @@ public final class Failure {
             }
             FAILURE_BY_TYPE_ERROR.count(typeName);
             FAILURE_BY_EXCEPTION_ERROR.count(exceptionClassName);
-            increment(typeErrorsTrend.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW)));
+            increment(typeErrorsTrend.computeIfAbsent(type, key -> createTrend()));
         }
     }
 
@@ -446,6 +381,10 @@ public final class Failure {
 
     private static void increment(Number value) {
         ((AtomicInteger) value).incrementAndGet();
+    }
+
+    private static TrendStatisticalSummary createTrend() {
+        return new TimeWindowStatisticalSummary(Health.METRICS_WINDOW).setDirection(Direction.LOWER_IS_BETTER);
     }
 
     private static void increment(TrendStatisticalSummary value) {

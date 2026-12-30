@@ -4,6 +4,7 @@ import net.microfalx.argus.api.Alert;
 import net.microfalx.argus.api.Issue;
 import net.microfalx.argus.api.IssueService;
 import net.microfalx.argus.api.LoggerEvent;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.service.api.ServiceLocator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,12 @@ class IssueServiceImplTest {
         Issue.create(Issue.Type.CONNECTIVITY, "Database", "Database is not reachable")
                 .register();
         assertEquals(1, issueService.getPendingIssues().size());
+    }
+
+    @Test
+    void trendDirection() {
+        assertEquals(Direction.LOWER_IS_BETTER, issueService.getTrend(Issue.Type.CONNECTIVITY).getDirection());
+        assertEquals(Direction.LOWER_IS_BETTER, issueService.getTrend(Alert.Severity.ERROR).getDirection());
     }
 
     @Test

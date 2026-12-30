@@ -17,6 +17,7 @@ import net.microfalx.lang.annotation.SizeOf;
 import net.microfalx.metrics.Batch;
 import net.microfalx.metrics.Metrics;
 import net.microfalx.metrics.SeriesStore;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import net.microfalx.registry.Data;
@@ -164,7 +165,8 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         requireNonNull(service);
         requireNonNull(metric);
         String key = service.getClass().getName() + "." + metric.name();
-        return serviceTrends.computeIfAbsent(key, k -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW));
+        return serviceTrends.computeIfAbsent(key, k -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW)
+                .setDirection(getDirection(metric)));
     }
 
     @Override
@@ -821,6 +823,14 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Resource resource = (Resource) Resource.create(Resource.Type.BROKER, getHostId())
                 .withHealth(health);
         return resource.withHealth(health);
+    }
+
+    private static Direction getDirection(net.microfalx.service.api.Service.Metric metric) {
+        return switch (metric) {
+            case SUCCESS, TASK_SCHEDULED, TASK_STARTED, TASK_SUCCEEDED, EVENT_IN, EVENT_OUT ->
+                    Direction.HIGHER_IS_BETTER;
+            default -> Direction.LOWER_IS_BETTER;
+        };
     }
 
     private TimeWindowStatisticalSummary getTrend(Resource.Type type) {

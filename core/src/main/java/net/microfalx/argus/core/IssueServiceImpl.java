@@ -5,6 +5,7 @@ import net.microfalx.lang.ClassUtils;
 import net.microfalx.lang.Initializable;
 import net.microfalx.lang.TimeUtils;
 import net.microfalx.lang.Timestampable;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
@@ -436,14 +437,18 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
         activeIssues.values().removeIf(issue -> issue.getModifiedAt().isBefore(threshold));
     }
 
+    private static TrendStatisticalSummary createTrend() {
+        return new TimeWindowStatisticalSummary(Health.METRICS_WINDOW).setDirection(Direction.LOWER_IS_BETTER);
+    }
+
     private TrendStatisticalSummary doGetTrend(Alert.Severity severity) {
         requireNonNull(severity);
-        return alertSummaries.computeIfAbsent(severity, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW));
+        return alertSummaries.computeIfAbsent(severity, key -> createTrend());
     }
 
     private TrendStatisticalSummary doGetTrend(Issue.Type type) {
         requireNonNull(type);
-        return issueSummaries.computeIfAbsent(type, key -> new TimeWindowStatisticalSummary(Health.METRICS_WINDOW));
+        return issueSummaries.computeIfAbsent(type, key -> createTrend());
     }
 
     /**
@@ -491,7 +496,7 @@ public class IssueServiceImpl extends AbstractService implements IssueService, I
         }
     }
 
-    private static final TrendStatisticalSummary EMPTY_TREND = new TimeWindowStatisticalSummary(Health.METRICS_WINDOW);
+    private static final TrendStatisticalSummary EMPTY_TREND = createTrend();
     private static final int MAX_ACTIVE_ISSUES = 1000;
     private static final Duration ISSUE_RETENTION = Duration.ofHours(24);
     private static final Duration ACKNOWLEDGE_WINDOW = Duration.ofDays(7);

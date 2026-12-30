@@ -4,6 +4,8 @@ import net.microfalx.argus.api.*;
 import net.microfalx.jvm.ServerMetrics;
 import net.microfalx.jvm.VirtualMachineMetrics;
 import net.microfalx.metrics.Metric;
+import net.microfalx.metrics.statistics.Direction;
+import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.threadpool.ThreadPool;
 import net.microfalx.threadpool.Trigger;
 import org.assertj.core.api.Assertions;
@@ -269,6 +271,20 @@ class HealthServiceImplTest {
         assertEquals(105, healthService.getWorkloads().iterator().next().getCompleted().orElseThrow());
         assertEquals(5, healthService.getTrend(workload, Workload.Metric.COMPLETED).getSum());
         assertEquals(2, healthService.getTrend(workload, Workload.Metric.ACTIVE).getMean());
+    }
+
+    @Test
+    void serviceTrends() {
+        TimeWindowStatisticalSummary memory = (TimeWindowStatisticalSummary) healthService.getTrend(healthService,
+                net.microfalx.service.api.Service.Metric.MEMORY_USAGE);
+        for (int i = 1; i <= 5; i++) {
+            memory.add(i * 1000);
+        }
+        assertTrue(memory.getTrend().isWorsening());
+        assertEquals(Direction.LOWER_IS_BETTER, healthService.getTrend(healthService,
+                net.microfalx.service.api.Service.Metric.FAILURE).getDirection());
+        assertEquals(Direction.HIGHER_IS_BETTER, healthService.getTrend(healthService,
+                net.microfalx.service.api.Service.Metric.SUCCESS).getDirection());
     }
 
     private void updateAndNotify() {
