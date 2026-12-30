@@ -265,6 +265,10 @@ public class ReportHelper {
         return summary.getTrend().toHtml();
     }
 
+    public Collection<Health.Group> getReportGroups(Health health, boolean all) {
+        return health.getGroups(all).stream().filter(Health.Group::hasReportItems).toList();
+    }
+
     public Collection<Health.Item> getReportItems(Health.Group group) {
         return getReportItems(group.getItems());
     }

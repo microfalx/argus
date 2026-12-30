@@ -55,7 +55,7 @@ public class HealthProvider extends AbstractFragmentProvider {
             if (type == Resource.Type.SERVICE || type == Resource.Type.SERVER) {
                 return resource;
             } else {
-                return health.getGroups().isEmpty() ? null : resource;
+                return health.getGroups().stream().anyMatch(Health.Group::hasReportItems) ? resource : null;
             }
         } catch (IllegalArgumentException e) {
             return null;

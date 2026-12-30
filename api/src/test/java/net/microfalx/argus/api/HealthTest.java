@@ -191,6 +191,21 @@ class HealthTest {
     }
 
     @Test
+    void getReportSkipsGroupsWithoutItems() {
+        Health health = new Health();
+        health.getGroup("Empty");
+        health.getGroup("Nested").getGroup("Child");
+        health.update("Hidden", Health.Item.create("Failures", 10f).withPolicy(Health.Policy.REPORT_IF_ERROR));
+        assertThat(health.getReport()).isEmpty();
+
+        health.getGroup("JVM").getGroup("Threads");
+        health.getGroup("JVM").getGroup("Memory").update("Heap", 2.5f);
+        assertThat(health.getReport()).contains("JVM").contains("Memory").contains("Heap")
+                .doesNotContain("Empty").doesNotContain("Nested").doesNotContain("Child")
+                .doesNotContain("Hidden").doesNotContain("Threads");
+    }
+
+    @Test
     void getReportHighlightsLowestGroupAndItem() {
         Health health = new Health();
         health.update("Database", "Connections", 4.5f);

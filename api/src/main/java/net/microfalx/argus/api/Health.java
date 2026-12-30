@@ -361,6 +361,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
                 .min(Comparator.comparing(Item::getScore)).orElse(null);
         groups.values().stream()
                 .sorted(Comparator.comparingInt(g -> g.order))
+                .filter(Group::hasReportItems)
                 .forEach(group -> group.report(report, lowestItem, 1));
         report.legend();
         return report.render();
@@ -751,6 +752,19 @@ public final class Health extends IdentityAware<String> implements Timestampable
         }
 
         /**
+         * Returns whether this group or any of its subgroups has at least one item which should be reported.
+         * <p>
+         * Groups without such items are not displayed in reports.
+         *
+         * @return {@code true} if there is something to report, {@code false} otherwise
+         * @see Item#shouldReport()
+         */
+        public boolean hasReportItems() {
+            return items.stream().anyMatch(Item::shouldReport)
+                    || groups.values().stream().anyMatch(Group::hasReportItems);
+        }
+
+        /**
          * Returns the score for this group, which is the score of the item with
          * the lowest score.
          *
@@ -861,6 +875,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
             report.increaseIndent();
             groups.values().stream()
                     .sorted(Comparator.comparingInt(g -> g.order))
+                    .filter(Group::hasReportItems)
                     .forEach(group -> {
                         group.report(report, lowestItem, depth + 1);
                     });
