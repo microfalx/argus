@@ -6,6 +6,7 @@ import lombok.ToString;
 import net.microfalx.lang.*;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
+import net.microfalx.metrics.statistics.Trend;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 
 import java.io.Serial;
@@ -377,7 +378,7 @@ public final class Health extends IdentityAware<String> implements Timestampable
      * <p>
      * Each item is rendered on its own line, prefixed with a status circle colored based on its
      * {@link Severity severity}, followed by the item rendered as in the full report, with its name prefixed
-     * by the group hierarchy ({@code Group/Subgroup/Item: score (description)}).
+     * by the group hierarchy ({@code Group/Subgroup/Item: score trend (description)}).
      *
      * @param maxItems the maximum number of items to include
      * @param format   the format of the report
@@ -1082,7 +1083,9 @@ public final class Health extends IdentityAware<String> implements Timestampable
         }
 
         /**
-         * Renders the item as {@code path/name: score (description)}, with the score colored based on its severity.
+         * Renders the item as {@code path/name: score trend (description)}, with the score colored based on its severity.
+         * <p>
+         * The trend is a glyph which shows where the score is heading, missing while the trend is not known.
          *
          * @param path the path (group hierarchy separated by {@code /}) prefixed to the name, can be {@code null}
          * @return a non-null instance
@@ -1090,6 +1093,9 @@ public final class Health extends IdentityAware<String> implements Timestampable
         public RichText toRichText(String path) {
             String name = StringUtils.isNotEmpty(path) ? path + "/" + getName() : getName();
             RichText text = RichText.create().a(name).a(": ").a(scoreToRichText(getScore()));
+            // use the field, the getter would create a summary which has no trend anyway
+            Trend scoreTrend = trend != null ? trend.getTrend() : Trend.UNKNOWN;
+            if (scoreTrend != Trend.UNKNOWN) text.a(" ").a(scoreTrend.toText());
             String description = getDescription();
             if (description != null && !description.isEmpty()) text.a(" (").a(description).a(")");
             return text;

@@ -1,8 +1,11 @@
 package net.microfalx.argus.api;
 
 import net.microfalx.lang.Nameable;
+import net.microfalx.lang.RichText;
 import net.microfalx.lang.Serde;
 import net.microfalx.lang.convert.Types;
+import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
+import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -221,6 +224,27 @@ class HealthTest {
         assertThat(report).contains("Broker: 1.8 (*)").contains("Heap: 2.5");
     }
 
+
+    @Test
+    void getReportShowsTrendAfterScore() {
+        Health health = new Health();
+        health.update("Database", "Connections", 4.5f).setTrend(createTrend(9, 8, 7, 6, 4.5f));
+        health.update("Database", "Latency", 8f).setTrend(createTrend(4, 5, 6, 7, 8));
+        health.update("Database", "Pool", 9f).setTrend(createTrend(9, 9));
+
+        String report = health.getReport();
+        assertThat(report).contains("Connections: 4.5 ⇊").contains("Latency: 8.0 ⇈").containsPattern("Pool: 9\\.0(\\n|$)");
+        assertThat(health.getReport(RichText.Format.HTML)).contains("⇊").contains("⇈");
+        assertThat(health.getWorstItemsReport(RichText.Format.TEXT)).contains("Database/Connections: 4.5 ⇊");
+    }
+
+    private TrendStatisticalSummary createTrend(float... scores) {
+        TimeWindowStatisticalSummary trend = new TimeWindowStatisticalSummary();
+        for (float score : scores) {
+            trend.add(score);
+        }
+        return trend;
+    }
 
     @Test
     void getReportIncludesDescriptionWhenPresent() {
