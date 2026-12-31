@@ -119,17 +119,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Glyph with the trend (argus-trend.js) after the count of a window. */
-.argus-logs-trend {
+/* Glyph with the trend (argus-trend.js) after the log count of a window or the usage of a memory pool, and
+   after the metrics of the Servers view (argus-servers.js). */
+.argus-trend {
   font-weight: 700;
   cursor: help;
 }
 
-.argus-logs-trend--worsening {
+.argus-trend--worsening {
   color: var(--color-red-700, #bf000f);
 }
 
-.argus-logs-trend--improving {
+.argus-trend--improving {
   color: var(--color-green-700, #008138);
 }
 

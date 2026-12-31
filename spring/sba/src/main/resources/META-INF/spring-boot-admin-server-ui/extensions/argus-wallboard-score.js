@@ -346,7 +346,7 @@
       if (!pool || pool.type !== type) continue;
       var maximum = isNumber(pool.maximum) && pool.maximum > 0 ? pool.maximum : pool.committed;
       if (!isNumber(pool.used) || !isNumber(maximum) || maximum <= 0) return null;
-      return { used: pool.used, maximum: maximum, committed: pool.committed };
+      return { used: pool.used, maximum: maximum, committed: pool.committed, trend: pool.usedTrend || null };
     }
     return null;
   }
@@ -357,7 +357,7 @@
   ];
 
   // Eden/Tenured usage of an instance (its own SERVICE resource, the VirtualMachine model with one entry per
-  // memory pool); null while unknown (not polled yet, endpoint missing, stale).
+  // memory pool, with the Trend name of its usage); null while unknown (not polled yet, endpoint missing, stale).
   function extractMemory(instance) {
     var service = data().service(instance);
     if (!service) return null;
@@ -403,6 +403,8 @@
     value.title = title.join('\n');
     var text = document.createElement('span');
     text.textContent = formatBytes(pool.used) + ' / ' + formatBytes(pool.maximum);
+    var glyph = buildTrendGlyph(label, pool.trend);
+    if (glyph) text.append(' ', glyph);
     value.appendChild(text);
     var usage = document.createElement('span');
     usage.className = 'argus-usage' + (percent >= 90 ? ' argus-usage--high' : percent >= 75 ? ' argus-usage--medium' : '');
@@ -426,7 +428,7 @@
 
     var sig = MEMORY_POOLS.map(function (definition) {
       var pool = memory[definition.type];
-      return pool ? pool.used + '/' + pool.maximum + '/' + pool.committed : '';
+      return pool ? pool.used + '/' + pool.maximum + '/' + pool.committed + '/' + pool.trend : '';
     }).join('|');
     if (existing && existing.dataset.sig === sig) return;
 
@@ -832,20 +834,25 @@
     }
   }
 
-  // The glyph of a trend after the count of its window. There is little space, so only when the count is going
-  // somewhere: nothing for a stable, fluctuating or unknown trend.
+  // The glyph of a trend, shown after a log count or a memory usage. There is little space, so only when the value is
+  // going somewhere: null for a stable, fluctuating or unknown trend.
+  function buildTrendGlyph(name, trend) {
+    var worsening = globalThis.ArgusTrend.isWorsening(trend);
+    if (!worsening && !globalThis.ArgusTrend.isImproving(trend)) return null;
+    var glyph = document.createElement('span');
+    glyph.className = 'argus-trend argus-trend--' + (worsening ? 'worsening' : 'improving');
+    glyph.textContent = globalThis.ArgusTrend.toText(trend);
+    glyph.title = name + ': ' + globalThis.ArgusTrend.toDescription(trend);
+    return glyph;
+  }
+
+  // The trend of each window goes after its count.
   function appendLogTrends(value, windows, trends) {
     var counts = Array.prototype.slice.call(value.children);
     if (counts.length !== windows.length) return;
     counts.forEach(function (count, index) {
-      var trend = trends[index];
-      var worsening = globalThis.ArgusTrend.isWorsening(trend);
-      if (!worsening && !globalThis.ArgusTrend.isImproving(trend)) return;
-      var glyph = document.createElement('span');
-      glyph.className = 'argus-logs-trend argus-logs-trend--' + (worsening ? 'worsening' : 'improving');
-      glyph.textContent = globalThis.ArgusTrend.toText(trend);
-      glyph.title = windows[index] + ': ' + globalThis.ArgusTrend.toDescription(trend);
-      count.after(glyph);
+      var glyph = buildTrendGlyph(windows[index], trends[index]);
+      if (glyph) count.after(glyph);
     });
   }
 

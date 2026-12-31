@@ -54,6 +54,9 @@ things get worse, like the one of the health score. Nothing is shown when the tr
 yet, and hovering an arrow describes it. An application group title shows the trend of the instance with the highest
 count in that window.
 
+Each instance row also shows the used and maximum memory of the **Eden** and **Tenured** pools of its JVM. The usage is
+followed by the same arrow when it has a clear trend over the last 5 minutes: red when it grows, green when it shrinks.
+
 ![Warnings/Errors counters tooltip](images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")
 
 The Health badge itself has a tooltip too: hovering it lists the **worst items** — the few health items with the
@@ -106,6 +109,13 @@ that instance only, as the **Issues** and **Alerts** tabs of its Health section.
 ![Spring Boot Admin – Issues across instances](images/sba-issues-view.png "The top-level Issues view: active issues of every instance, with Service and Instance columns, type, severity, module, issue description, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
 
 ![Spring Boot Admin – Alerts across instances](images/sba-alerts-view.png "The top-level Alerts view: pending alerts of every instance, with Service and Instance columns, failure type, severity, message, pending/total occurrences, first/last detected, last acknowledged, and Ack / Acknowledge all buttons")
+
+## Servers view
+
+The **Servers** view, in the top navigation bar, has a row per server (host) the monitored instances run on, with its
+CPU, memory, swap, disk, load and health. The CPU, memory, disk and load values are followed by an arrow when they have
+a clear trend over the last 5 minutes: red when the usage grows, green when it shrinks. Hovering an arrow describes it.
+An arrow is missing when the application does not publish that trend.
 
 ## Health events in the Journal
 

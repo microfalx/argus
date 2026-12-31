@@ -116,13 +116,29 @@
       });
   }
 
-  // "used of total" with a small usage bar below it.
-  function usageCell(h, used, total) {
+  // The glyph of a trend (argus-trend.js) after a value, preceded by a space. Like in the Applications list, only when
+  // the value is going somewhere: null for a stable, fluctuating, unknown or missing trend.
+  function trendGlyph(h, name, trend) {
+    var trends = globalThis.ArgusTrend;
+    var worsening = trends.isWorsening(trend);
+    if (!worsening && !trends.isImproving(trend)) return null;
+    return [
+      ' ',
+      h(
+        'span',
+        { class: 'argus-trend argus-trend--' + (worsening ? 'worsening' : 'improving'), title: name + ': ' + trends.toDescription(trend) },
+        trends.toText(trend),
+      ),
+    ];
+  }
+
+  // "used of total", with the trend of the usage, and a small usage bar below it.
+  function usageCell(h, name, used, total, trend) {
     if (!isNumber(total) || total <= 0 || !isNumber(used)) return h('td', { class: 'argus-num' }, '-');
     var percent = Math.max(0, Math.min(100, (used / total) * 100));
     var level = percent >= 90 ? 'argus-usage--high' : percent >= 75 ? 'argus-usage--medium' : '';
     return h('td', { class: 'argus-num', title: formatPercent(percent) + ' used' }, [
-      h('div', formatBytes(used) + ' / ' + formatBytes(total)),
+      h('div', [formatBytes(used) + ' / ' + formatBytes(total), trendGlyph(h, name, trend)]),
       h('div', { class: 'argus-usage ' + level }, h('div', { class: 'argus-usage__bar', style: 'width:' + percent.toFixed(1) + '%' })),
     ]);
   }
@@ -133,7 +149,7 @@
     var percent = Math.max(0, Math.min(100, data.cpuTotal));
     var level = percent >= 90 ? 'argus-usage--high' : percent >= 75 ? 'argus-usage--medium' : '';
     return h('td', { class: 'argus-num', title: title.join('\n') }, [
-      h('div', formatPercent(data.cpuTotal)),
+      h('div', [formatPercent(data.cpuTotal), trendGlyph(h, 'CPU', data.cpuTotalTrend)]),
       h('div', { class: 'argus-usage ' + level }, h('div', { class: 'argus-usage__bar', style: 'width:' + percent.toFixed(1) + '%' })),
     ]);
   }
@@ -141,10 +157,18 @@
   // Load averages are -1 where the OS does not provide them (Windows).
   function loadCell(h, data) {
     if (!isNumber(data.load1) || data.load1 < 0) return h('td', { class: 'argus-num' }, '-');
-    var values = [data.load1, data.load5, data.load15].map(function (value) {
-      return isNumber(value) && value >= 0 ? value.toFixed(2) : '-';
+    var content = [];
+    [
+      { name: '1m', value: data.load1, trend: data.load1Trend },
+      { name: '5m', value: data.load5, trend: data.load5Trend },
+      { name: '15m', value: data.load15, trend: data.load15Trend },
+    ].forEach(function (load, index) {
+      var known = isNumber(load.value) && load.value >= 0;
+      if (index > 0) content.push(' / ');
+      content.push(known ? load.value.toFixed(2) : '-');
+      if (known) content.push(trendGlyph(h, 'Load ' + load.name, load.trend));
     });
-    return h('td', { class: 'argus-num', title: 'Load average over 1m / 5m / 15m' }, values.join(' / '));
+    return h('td', { class: 'argus-num', title: 'Load average over 1m / 5m / 15m' }, content);
   }
 
   function healthCell(h, entry) {
@@ -237,9 +261,9 @@
       h('td', [h('div', os.name || '-'), os.version ? h('div', { class: 'argus-sub' }, os.version) : null]),
       h('td', { class: 'argus-num', title: isNumber(data.threads) ? data.threads + ' hardware threads' : '' }, isNumber(data.cores) ? String(data.cores) : '-'),
       cpuCell(h, data),
-      usageCell(h, data.memoryActuallyUsed || data.memoryUsed, data.memoryTotal),
-      usageCell(h, data.swapUsed, data.swapTotal),
-      usageCell(h, data.diskUsed, data.diskTotal),
+      usageCell(h, 'Memory', data.memoryActuallyUsed || data.memoryUsed, data.memoryTotal, data.memoryActuallyUsed ? data.memoryActuallyUsedTrend : data.memoryUsedTrend),
+      usageCell(h, 'Swap', data.swapUsed, data.swapTotal),
+      usageCell(h, 'Disk', data.diskUsed, data.diskTotal, data.diskUsedTrend),
       loadCell(h, data),
       h('td', { class: 'argus-num' }, formatUptime(data.uptime)),
       h('td', { class: 'argus-num', title: server.instances.join('\n') }, String(server.instances.length)),

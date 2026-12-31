@@ -790,16 +790,29 @@ public class HealthServiceImpl extends AbstractService implements Service.Lifecy
         Health health = getHealth(Resource.Type.SERVICE);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVICE, getSlotId())
                 .withGroup(getService().getName()).withHealth(health)
-                .withData(VirtualMachine.get(true))
+                .withData(getVirtualMachine())
                 .withName(getService().getName() + " " + service.getSlotId());
         return resource.withHealth(health);
+    }
+
+    /**
+     * Returns the last JVM metrics scraped, with their trends.
+     */
+    private VirtualMachine getVirtualMachine() {
+        VirtualMachine virtualMachine = VirtualMachineMetrics.get().getTrend();
+        // nothing scraped yet, there are no trends either
+        if (virtualMachine.getMemoryPools().isEmpty()) return VirtualMachine.get(true);
+        // too large to be stored in the registry and published with the resource
+        virtualMachine.setThreadDump(null);
+        return virtualMachine;
     }
 
     private synchronized Resource createServerResource() {
         Health health = getHealth(Resource.Type.SERVER);
         Resource resource = (Resource) Resource.create(Resource.Type.SERVER, getHostId())
                 .withGroup(getClusterName()).withHealth(health)
-                .withData(Server.get())
+                // the last metrics scraped, with their trends
+                .withData(ServerMetrics.get().getTrend())
                 .withName(getHostname());
         return resource.withHealth(health);
     }

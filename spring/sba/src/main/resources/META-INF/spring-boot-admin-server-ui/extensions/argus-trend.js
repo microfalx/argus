@@ -1,6 +1,7 @@
 /*
  * Spring Boot Admin UI extension: how a trend is shown, published as globalThis.ArgusTrend for every other extension
- * (the health scores of argus-wallboard-score.js and argus-servers.js, the log counts of argus-wallboard-score.js).
+ * (the health scores of argus-wallboard-score.js and argus-servers.js, the log counts and the
+ * memory usage of argus-wallboard-score.js, the metrics of argus-servers.js).
  *
  * Mirrors net.microfalx.metrics.statistics.Trend, which the actuator endpoints publish by name (e.g. "IMPROVING"):
  * toText returns the same glyphs as Trend.toText(), toDescription the same texts as the tooltips of Trend.toHtml().

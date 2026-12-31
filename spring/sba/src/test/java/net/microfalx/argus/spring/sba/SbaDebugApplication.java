@@ -108,6 +108,11 @@ public class SbaDebugApplication {
     }
 
     @Bean
+    public FakeResourceEndpoint fakeResourceEndpoint() {
+        return new FakeResourceEndpoint();
+    }
+
+    @Bean
     public FakeDiagnosticsEndpoint fakeDiagnosticsEndpoint() {
         return new FakeDiagnosticsEndpoint();
     }
@@ -262,6 +267,55 @@ public class SbaDebugApplication {
         @WriteOperation
         public Map<String, Object> acknowledge(@Selector String id) {
             return pending.acknowledge(id);
+        }
+    }
+
+    // Stands in for argus-spring-actuator's ResourceEndpoint (same endpoint id and JSON shape, only the service with its
+    // Eden/Tenured memory pools and the server), so the memory usage of the Applications list and the Servers view can
+    // be exercised.
+    @Endpoint(id = "resource")
+    static class FakeResourceEndpoint {
+
+        // SBA detects the endpoint only when it has an operation without a selector
+        @ReadOperation
+        public Map<String, Object> getResources() {
+            return Map.of("SERVICE", List.of(getResource("service")), "SERVER", List.of(getResource("server")));
+        }
+
+        @ReadOperation
+        public Map<String, Object> getResource(@Selector String type) {
+            if ("server".equalsIgnoreCase(type)) return Map.of("id", "debug", "name", "Debug", "type", "SERVER", "data", fakeServer());
+            if (!"service".equalsIgnoreCase(type)) return null;
+            return Map.of("id", "1", "name", "Debug", "type", "SERVICE",
+                    "data", Map.of("memoryPools", List.of(fakePool("EDEN", 256), fakePool("TENURED", 1024))));
+        }
+
+        private static Map<String, Object> fakeServer() {
+            ThreadLocalRandom random = ThreadLocalRandom.current();
+            long gigabyte = 1024L * 1024 * 1024;
+            Map<String, Object> server = new LinkedHashMap<>();
+            server.put("hostname", "debug");
+            server.put("cores", 8);
+            server.put("cpuTotal", random.nextFloat() * 100);
+            server.put("memoryTotal", 32 * gigabyte);
+            server.put("memoryActuallyUsed", random.nextLong(32 * gigabyte));
+            server.put("diskTotal", 512 * gigabyte);
+            server.put("diskUsed", random.nextLong(512 * gigabyte));
+            server.put("load1", random.nextFloat() * 8);
+            server.put("load5", random.nextFloat() * 8);
+            server.put("load15", random.nextFloat() * 8);
+            for (String metric : List.of("cpuTotal", "memoryActuallyUsed", "diskUsed", "load1", "load5", "load15")) {
+                server.put(metric + "Trend", Trend.values()[random.nextInt(Trend.values().length)].name());
+            }
+            return server;
+        }
+
+        private static Map<String, Object> fakePool(String type, long megabytes) {
+            long maximum = megabytes * 1024 * 1024;
+            Trend[] trends = Trend.values();
+            return Map.of("type", type, "maximum", maximum, "capacity", maximum, "committed", maximum,
+                    "used", ThreadLocalRandom.current().nextLong(maximum),
+                    "usedTrend", trends[ThreadLocalRandom.current().nextInt(trends.length)].name());
         }
     }
 
