@@ -1,0 +1,53 @@
+/* Tabler look for the parts of SBA which spring.boot.admin.ui.theme.* does not cover: SBA hardcodes the black top
+   bar, the white page and the dark gray wallboard. The accent colors come from the palette in application.properties.
+   The selectors use SBA's ids/class names rather than its generated scope ids, which change between SBA builds, and
+   are specific enough to win over SBA's own (scoped) rules regardless of the order the stylesheets are loaded. */
+:root {
+  --argus-theme-page: #f6f8fb;
+  --argus-theme-header: #1f2937;
+  --argus-theme-wallboard: #3b4452;
+  --argus-theme-border: #e2e7ee;
+  --argus-theme-shadow: 0 1px 2px 0 rgba(24, 36, 51, 0.05);
+}
+
+html body {
+  background-color: var(--argus-theme-page);
+}
+
+/* Top bar: the color of the dark navbar of Tabler 1.4 (gray-800) */
+nav#navigation.sba-navbar {
+  background-color: var(--argus-theme-header);
+}
+
+/* Bar below it, with the counters, filters and actions of the view */
+#subnavigation#subnavigation {
+  background-color: #fff;
+  border-bottom: 1px solid var(--argus-theme-border);
+  box-shadow: none;
+  filter: none;
+}
+
+/* Cards (sba-panel, and the Argus views which reproduce it) */
+.shadow-sm.border.rounded.border-gray-200 {
+  border-color: var(--argus-theme-border);
+  border-radius: 6px;
+  box-shadow: var(--argus-theme-shadow);
+}
+
+.shadow-sm.border.rounded.border-gray-200 > .rounded-t {
+  border-color: var(--argus-theme-border);
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
+}
+
+.shadow-sm.border.rounded.border-gray-200 > .rounded-b {
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+/* The wallboard, and the hexagons' container which covers it: dark, since the text of the tiles is white, but a
+   slate gray matching the top bar instead of SBA's neutral one */
+section.wallboard.section,
+section.wallboard.section .hex-mesh {
+  background-color: var(--argus-theme-wallboard);
+}
