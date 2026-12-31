@@ -2,6 +2,7 @@ package net.microfalx.argus.logger;
 
 import net.microfalx.argus.api.*;
 import net.microfalx.lang.Initializable;
+import net.microfalx.metrics.statistics.Trend;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +112,26 @@ class LoggerServiceImplTest {
 
         assertTrue(count >= 6);
         assertTrue(IssueService.getInstance().getActiveAlerts().isEmpty());
+    }
+
+    @Test
+    void warningsAndErrorsAreCountedSeparately() {
+        int warnings = loggerService.getWarningCounts()[3];
+        int errors = loggerService.getErrorCounts()[3];
+        loggerService.onEvent(createEvent("count-1-" + System.nanoTime(), LoggerEvent.Level.WARN));
+        loggerService.onEvent(createEvent("count-2-" + System.nanoTime(), LoggerEvent.Level.WARN));
+        loggerService.onEvent(createEvent("count-3-" + System.nanoTime(), LoggerEvent.Level.ERROR));
+        loggerService.onEvent(createEvent("count-4-" + System.nanoTime(), LoggerEvent.Level.INFO));
+
+        assertEquals(warnings + 2, loggerService.getWarningCounts()[3]);
+        assertEquals(errors + 1, loggerService.getErrorCounts()[3]);
+    }
+
+    @Test
+    void trendsAreUnknownAfterStart() {
+        Trend[] unknown = {Trend.UNKNOWN, Trend.UNKNOWN, Trend.UNKNOWN};
+        assertArrayEquals(unknown, loggerService.getWarningTrends());
+        assertArrayEquals(unknown, loggerService.getErrorTrends());
     }
 
     private LoggerEvent createEvent(String correlationId, LoggerEvent.Level level) {

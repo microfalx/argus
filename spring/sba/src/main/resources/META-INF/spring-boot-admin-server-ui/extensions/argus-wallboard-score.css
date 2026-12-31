@@ -119,6 +119,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Glyph with the trend (argus-trend.js) after the count of a window. */
+.argus-logs-trend {
+  font-weight: 700;
+  cursor: help;
+}
+
+.argus-logs-trend--worsening {
+  color: var(--color-red-700, #bf000f);
+}
+
+.argus-logs-trend--improving {
+  color: var(--color-green-700, #008138);
+}
+
 .argus-logs-row + .argus-logs-row > * {
   border-top: 1px solid #e3e5e9;
   padding-top: 0.1rem;

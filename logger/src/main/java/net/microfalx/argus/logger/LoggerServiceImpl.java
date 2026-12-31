@@ -8,6 +8,8 @@ import net.microfalx.lang.*;
 import net.microfalx.lang.annotation.Provider;
 import net.microfalx.lang.annotation.SizeOf;
 import net.microfalx.metrics.statistics.CounterStatisticalSummary;
+import net.microfalx.metrics.statistics.Direction;
+import net.microfalx.metrics.statistics.Trend;
 import net.microfalx.resource.Resource;
 import net.microfalx.service.api.Logger;
 import net.microfalx.service.api.Service;
@@ -54,9 +56,13 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     private final Queue<LoggerEvent> queuedLogEvents = new ConcurrentLinkedQueue<>();
 
     private int warningsStartup;
-    private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24));
+    private final CounterStatisticalSummary warningCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24))
+            .setDirection(Direction.LOWER_IS_BETTER);
+    private final LoggerTrends warningTrends = new LoggerTrends();
     private int errorsStartup;
-    private final CounterStatisticalSummary errorCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24));
+    private final CounterStatisticalSummary errorCounter = new CounterStatisticalSummary(COUNTER_BUCKET, Duration.ofHours(24))
+            .setDirection(Direction.LOWER_IS_BETTER);
+    private final LoggerTrends errorTrends = new LoggerTrends();
 
     private volatile Collection<LoggerListener> listeners = Collections.emptyList();
     private final Collection<LoggerListener> registeredListeners = new CopyOnWriteArraySet<>();
@@ -164,6 +170,16 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
     @Override
     public int[] getErrorCounts() {
         return getCounts(errorCounter, Level.ERROR);
+    }
+
+    @Override
+    public Trend[] getWarningTrends() {
+        return warningTrends.getTrends();
+    }
+
+    @Override
+    public Trend[] getErrorTrends() {
+        return errorTrends.getTrends();
     }
 
     @Override
@@ -311,10 +327,12 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
         if (event.getExceptionClassName() != null) METRICS_COUNTS_EXCEPTION.count(event.getExceptionClassName());
         if (event.isLowerThanWarnSeverity()) return;
         synchronized (CounterStatisticalSummary.LOCK) {
-            if (event.isLowerThanWarnSeverity()) {
+            if (event.getLevel() == LoggerEvent.Level.WARN) {
                 warningCounter.increment();
+                warningTrends.increment();
             } else {
                 errorCounter.increment();
+                errorTrends.increment();
             }
         }
     }

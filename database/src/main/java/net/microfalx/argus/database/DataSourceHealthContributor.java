@@ -13,6 +13,7 @@ import net.microfalx.lang.annotation.Order;
 import net.microfalx.lang.annotation.Provider;
 import net.microfalx.lang.annotation.Tag;
 import net.microfalx.metrics.statistics.CounterStatisticalSummary;
+import net.microfalx.metrics.statistics.Direction;
 
 import java.sql.Connection;
 import java.time.Duration;
@@ -43,7 +44,7 @@ public class DataSourceHealthContributor extends AbstractHealthContributor imple
 
     // the instance registered as a logger listener is not the instance registered as a health contributor
     private static final Object LEAKS_LOCK = new Object();
-    private static final CounterStatisticalSummary LEAKS = new CounterStatisticalSummary();
+    private static final CounterStatisticalSummary LEAKS = new CounterStatisticalSummary().setDirection(Direction.LOWER_IS_BETTER);
 
     private final Map<String, PoolTracker> trackers = new ConcurrentHashMap<>();
 
@@ -166,7 +167,7 @@ public class DataSourceHealthContributor extends AbstractHealthContributor imple
         private final LongAdder acquireCount = new LongAdder();
         private final LongAdder acquireTotal = new LongAdder();
         private final LongAccumulator acquireMaximum = new LongAccumulator(Math::max, 0);
-        private final CounterStatisticalSummary timeouts = new CounterStatisticalSummary();
+        private final CounterStatisticalSummary timeouts = new CounterStatisticalSummary().setDirection(Direction.LOWER_IS_BETTER);
 
         @Override
         public IMetricsTracker create(String poolName, PoolStats poolStats) {

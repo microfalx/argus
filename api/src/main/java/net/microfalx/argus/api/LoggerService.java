@@ -2,6 +2,7 @@ package net.microfalx.argus.api;
 
 import net.microfalx.lang.RichText;
 import net.microfalx.metrics.statistics.CounterStatisticalSummary;
+import net.microfalx.metrics.statistics.Trend;
 import net.microfalx.service.api.Service;
 import org.slf4j.event.Level;
 
@@ -128,6 +129,26 @@ public interface LoggerService extends Service {
      * @return a non-null instance
      */
     int[] getErrorCounts();
+
+    /**
+     * Returns the trends of the warning events over the 5m, 1h and 24h intervals.
+     * <p>
+     * Unlike {@link #getWarningCounts()}, there is no trend for the startup. More events are considered worse.
+     * A trend is {@link Trend#UNKNOWN} until enough of the interval has elapsed.
+     *
+     * @return a non-null instance
+     */
+    Trend[] getWarningTrends();
+
+    /**
+     * Returns the trends of the error events over the 5m, 1h and 24h intervals.
+     * <p>
+     * Unlike {@link #getErrorCounts()}, there is no trend for the startup. More events are considered worse.
+     * A trend is {@link Trend#UNKNOWN} until enough of the interval has elapsed.
+     *
+     * @return a non-null instance
+     */
+    Trend[] getErrorTrends();
 
     /**
      * Registers the loggers.

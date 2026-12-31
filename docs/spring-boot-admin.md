@@ -48,6 +48,12 @@ explains the order of the windows. The application group title shows the sum ove
 the counts of each instance. The thresholds behind the colors apply to one instance, so a sum has the color of the
 instance with the highest count in that window.
 
+The 5m, 1h and 24h counts are followed by an arrow when the number of events has a clear **trend** within that window:
+red when it is getting worse (more events), green when it is getting better (fewer events). The arrow points down when
+things get worse, like the one of the health score. Nothing is shown when the trend is stable, fluctuating or not known
+yet, and hovering an arrow describes it. An application group title shows the trend of the instance with the highest
+count in that window.
+
 ![Warnings/Errors counters tooltip](images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")
 
 The Health badge itself has a tooltip too: hovering it lists the **worst items** — the few health items with the

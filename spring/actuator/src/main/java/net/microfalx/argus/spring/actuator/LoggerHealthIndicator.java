@@ -2,6 +2,7 @@ package net.microfalx.argus.spring.actuator;
 
 import net.microfalx.argus.api.LoggerService;
 import net.microfalx.lang.RichText;
+import net.microfalx.metrics.statistics.Trend;
 import org.slf4j.event.Level;
 import org.springframework.boot.actuate.health.AbstractHealthIndicator;
 import org.springframework.boot.actuate.health.Health;
@@ -13,11 +14,12 @@ import java.util.function.Supplier;
 import static net.microfalx.argus.logger.LoggerUtils.countAt;
 
 /**
- * A Spring Boot health indicator exposing recent warning/error log counts.
+ * A Spring Boot health indicator exposing recent warning/error log counts and their trends.
  */
 public class LoggerHealthIndicator extends AbstractHealthIndicator {
 
     private static final String[] WINDOWS = {"startup", "5m", "1h", "24h"};
+    private static final String[] TREND_WINDOWS = {"5m", "1h", "24h"};
 
     private final Supplier<LoggerService> loggerServiceSupplier;
 
@@ -63,9 +65,17 @@ public class LoggerHealthIndicator extends AbstractHealthIndicator {
         for (int i = 0; i < WINDOWS.length; i++) {
             values.put(WINDOWS[i], countAt(counts, i));
         }
+        values.put("trends", toWindowTrends(level == Level.WARN ? loggerService.getWarningTrends() : loggerService.getErrorTrends()));
         return values;
     }
 
+    private Map<String, Object> toWindowTrends(Trend[] trends) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < TREND_WINDOWS.length; i++) {
+            values.put(TREND_WINDOWS[i], trends[i].name());
+        }
+        return values;
+    }
 
 }
 

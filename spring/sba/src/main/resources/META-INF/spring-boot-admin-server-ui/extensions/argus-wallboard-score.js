@@ -62,17 +62,21 @@
   }
 
   // Warning/error counts published by the "logger" health indicator (LoggerHealthContributor):
-  // per severity, a reportHtml with one colored count per window ("startup", "5m", "1h", "24h").
+  // per severity, a reportHtml with one colored count per window ("startup", "5m", "1h", "24h") and the trends (Trend
+  // names) by window, except for "startup"; no trends from older applications.
   function extractLogs(instance) {
     var logger = data().healthDetails(instance, 'logger');
     if (!logger) return null;
     var warnings = logger.warnings && logger.warnings.reportHtml;
     var errors = logger.errors && logger.errors.reportHtml;
     if (typeof warnings !== 'string' && typeof errors !== 'string') return null;
+    var windows = logWindows(logger);
     return {
       warnings: typeof warnings === 'string' ? warnings : null,
       errors: typeof errors === 'string' ? errors : null,
-      windows: logWindows(logger).join(', '),
+      windows: windows,
+      warningTrends: logTrends(logger.warnings, windows),
+      errorTrends: logTrends(logger.errors, windows),
       warningLines: [],
       errorLines: [],
     };
@@ -80,6 +84,14 @@
 
   function logWindows(logger) {
     return Array.isArray(logger.windows) && logger.windows.length > 0 ? logger.windows : ['startup', '5m', '1h', '24h'];
+  }
+
+  // The trend of one severity ("logger.warnings" or "logger.errors") per window, null where it is not published.
+  function logTrends(counts, windows) {
+    var trends = (counts && counts.trends) || {};
+    return windows.map(function (window) {
+      return trends[window] || null;
+    });
   }
 
   // The colored counts of a reportHtml, one element per window; empty when it does not have that shape.
@@ -90,12 +102,12 @@
     return elements.length === windows.length ? elements : [];
   }
 
-  // Sum of one severity ("warnings" or "errors") across instances, per window, as { html, lines }. The thresholds
+  // Sum of one severity ("warnings" or "errors") across instances, per window, as { html, trends, lines }. The thresholds
   // behind the colors apply to one instance, so a sum takes the color of the instance with the highest count, which is
-  // also the worst one in that window.
+  // also the worst one in that window; the trend is the one of the same instance.
   function sumLogs(instances, severity, windows) {
     var totals = windows.map(function () {
-      return { count: 0, highest: -1, element: null };
+      return { count: 0, highest: -1, element: null, trend: null };
     });
     var lines = [];
     instances.forEach(function (instance) {
@@ -104,6 +116,7 @@
       if (!counts) return;
       var instanceWindows = logWindows(logger);
       var elements = logCountElements(counts.reportHtml, instanceWindows);
+      var trends = logTrends(counts, windows);
       var values = windows.map(function (window, index) {
         var count = counts[window];
         if (!isNumber(count)) return '-';
@@ -112,6 +125,7 @@
         if (count > total.highest) {
           total.highest = count;
           total.element = elements[instanceWindows.indexOf(window)] || null;
+          total.trend = trends[index];
         }
         return count.toLocaleString();
       });
@@ -127,7 +141,10 @@
       element.textContent = formatCount(total.highest < 0 ? null : total.count);
       return element.outerHTML;
     });
-    return { html: html.join('/'), lines: lines };
+    var highestTrends = totals.map(function (total) {
+      return total.trend;
+    });
+    return { html: html.join('/'), trends: highestTrends, lines: lines };
   }
 
   // Warning/error counts of a service: the ones of its instance when only one reports them, otherwise the sums.
@@ -149,7 +166,9 @@
     return {
       warnings: warnings && warnings.html,
       errors: errors && errors.html,
-      windows: windows.join(', '),
+      windows: windows,
+      warningTrends: warnings ? warnings.trends : [],
+      errorTrends: errors ? errors.trends : [],
       warningLines: warnings ? warnings.lines : [],
       errorLines: errors ? errors.lines : [],
     };
@@ -813,7 +832,24 @@
     }
   }
 
-  function appendLogCount(badge, label, html, windows, lines) {
+  // The glyph of a trend after the count of its window. There is little space, so only when the count is going
+  // somewhere: nothing for a stable, fluctuating or unknown trend.
+  function appendLogTrends(value, windows, trends) {
+    var counts = Array.prototype.slice.call(value.children);
+    if (counts.length !== windows.length) return;
+    counts.forEach(function (count, index) {
+      var trend = trends[index];
+      var worsening = globalThis.ArgusTrend.isWorsening(trend);
+      if (!worsening && !globalThis.ArgusTrend.isImproving(trend)) return;
+      var glyph = document.createElement('span');
+      glyph.className = 'argus-logs-trend argus-logs-trend--' + (worsening ? 'worsening' : 'improving');
+      glyph.textContent = globalThis.ArgusTrend.toText(trend);
+      glyph.title = windows[index] + ': ' + globalThis.ArgusTrend.toDescription(trend);
+      count.after(glyph);
+    });
+  }
+
+  function appendLogCount(badge, label, html, windows, trends, lines) {
     if (html === null) return;
     var row = document.createElement('span');
     row.className = 'argus-logs-row';
@@ -823,9 +859,10 @@
     row.appendChild(labelEl);
     var value = document.createElement('span');
     value.className = 'argus-logs-value';
-    value.title = label + ' logged, in order: ' + windows + (lines.length > 0 ? '\n\n' + lines.join('\n') : '');
+    value.title = label + ' logged, in order: ' + windows.join(', ') + (lines.length > 0 ? '\n\n' + lines.join('\n') : '');
     // Rendered by the monitored application, same as the health reportHtml.
     value.innerHTML = html;
+    appendLogTrends(value, windows, trends);
     row.appendChild(value);
     badge.appendChild(row);
   }
@@ -844,8 +881,8 @@
     var badge = document.createElement('p');
     badge.className = 'argus-logs-badge argus-logs-badge--' + variant + ' is-muted';
     badge.dataset.sig = sig;
-    appendLogCount(badge, 'Warnings', logs.warnings, logs.windows, logs.warningLines);
-    appendLogCount(badge, 'Errors', logs.errors, logs.windows, logs.errorLines);
+    appendLogCount(badge, 'Warnings', logs.warnings, logs.windows, logs.warningTrends, logs.warningLines);
+    appendLogCount(badge, 'Errors', logs.errors, logs.windows, logs.errorTrends, logs.errorLines);
 
     if (existing) {
       existing.replaceWith(badge);

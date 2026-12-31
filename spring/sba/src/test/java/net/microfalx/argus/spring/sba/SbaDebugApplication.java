@@ -130,6 +130,11 @@ public class SbaDebugApplication {
             report.add("<span style=\"color: " + color + "\">" + count + "</span>");
         }
         counts.put("reportHtml", String.join("/", report));
+        Map<String, Object> trends = new LinkedHashMap<>();
+        for (String window : LOG_WINDOWS.subList(1, LOG_WINDOWS.size())) {
+            trends.put(window, Trend.values()[ThreadLocalRandom.current().nextInt(Trend.values().length)].name());
+        }
+        counts.put("trends", trends);
         return counts;
     }
 
