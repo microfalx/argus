@@ -6,7 +6,7 @@ import net.microfalx.argus.api.HealthSettings;
 import net.microfalx.metrics.statistics.Trend;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -26,7 +26,7 @@ class HealthHealthIndicatorTest {
 
         HealthHealthIndicator indicator = new HealthHealthIndicator(() -> healthService);
 
-        org.springframework.boot.actuate.health.Health result = indicator.health();
+        org.springframework.boot.health.contributor.Health result = indicator.health();
 
         assertThat(result.getStatus()).isEqualTo(Status.UP);
         assertThat(result.getDetails()).containsEntry("severity", "OK");
@@ -64,7 +64,7 @@ class HealthHealthIndicatorTest {
 
         HealthHealthIndicator indicator = new HealthHealthIndicator(() -> healthService);
 
-        org.springframework.boot.actuate.health.Health result = indicator.health();
+        org.springframework.boot.health.contributor.Health result = indicator.health();
 
         assertThat(result.getStatus()).isEqualTo(Status.DOWN);
         assertThat(result.getDetails()).containsEntry("severity", "HIGH");
@@ -74,7 +74,7 @@ class HealthHealthIndicatorTest {
     void healthDefaultsToUnknownWhenServiceUnavailable() {
         HealthHealthIndicator indicator = new HealthHealthIndicator(() -> null);
 
-        org.springframework.boot.actuate.health.Health result = indicator.health();
+        org.springframework.boot.health.contributor.Health result = indicator.health();
 
         assertThat(result.getStatus()).isEqualTo(Status.UNKNOWN);
         assertThat(result.getDetails()).containsEntry("reason", "Argus HealthService is unavailable");

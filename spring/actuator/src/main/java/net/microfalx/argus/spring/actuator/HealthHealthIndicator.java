@@ -5,10 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import net.microfalx.argus.api.HealthService;
 import net.microfalx.argus.api.HealthSettings;
 import net.microfalx.lang.HttpServletUtils;
-import net.microfalx.lang.StringUtils;
-import org.springframework.boot.actuate.health.AbstractHealthIndicator;
-import org.springframework.boot.actuate.health.Health;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.contributor.AbstractHealthIndicator;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -17,8 +16,6 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
-
-import static net.microfalx.lang.StringUtils.defaultIfEmpty;
 
 /**
  * A Spring Boot health indicator backed by health information.

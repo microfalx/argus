@@ -5,7 +5,7 @@ import net.microfalx.argus.api.Failure.Type;
 import net.microfalx.jvm.ObjectSizeEstimator;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.proxy.HibernateProxy;
-import org.springframework.boot.autoconfigure.orm.jpa.JpaProperties;
+import org.springframework.boot.jpa.autoconfigure.JpaProperties;
 import org.springframework.dao.*;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.core.RepositoryCreationException;

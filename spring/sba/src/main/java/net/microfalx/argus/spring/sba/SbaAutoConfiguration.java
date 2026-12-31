@@ -4,6 +4,7 @@ import de.codecentric.boot.admin.server.config.AdminServerAutoConfiguration;
 import de.codecentric.boot.admin.server.config.AdminServerMarkerConfiguration;
 import de.codecentric.boot.admin.server.config.SpringBootAdminServerEnabledCondition;
 import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 import de.codecentric.boot.admin.server.services.InstanceRegistry;
 import de.codecentric.boot.admin.server.web.InstancesController;
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
@@ -41,7 +42,7 @@ public class SbaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(InstancesController.class)
     public ArgusInstancesController argusInstancesController(InstanceRegistry registry, InstanceEventStore eventStore,
-                                                             HealthEventCollector collector) {
-        return new ArgusInstancesController(registry, eventStore, collector);
+                                                             HealthGroupsCache healthGroupsCache, HealthEventCollector collector) {
+        return new ArgusInstancesController(registry, eventStore, healthGroupsCache, collector);
     }
 }

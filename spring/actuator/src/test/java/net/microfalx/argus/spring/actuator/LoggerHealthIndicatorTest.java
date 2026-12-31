@@ -3,7 +3,7 @@ package net.microfalx.argus.spring.actuator;
 import net.microfalx.argus.api.LoggerService;
 import net.microfalx.metrics.statistics.Trend;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.contributor.Status;
 
 import java.lang.reflect.Proxy;
 import java.util.Map;
@@ -34,7 +34,7 @@ class LoggerHealthIndicatorTest {
 
         LoggerHealthIndicator indicator = new LoggerHealthIndicator(() -> loggerService);
 
-        org.springframework.boot.actuate.health.Health result = indicator.health();
+        org.springframework.boot.health.contributor.Health result = indicator.health();
 
         assertThat(result.getStatus()).isEqualTo(Status.UP);
         assertThat((String[]) result.getDetails().get("windows")).containsExactly("startup", "5m", "1h", "24h");
@@ -50,7 +50,7 @@ class LoggerHealthIndicatorTest {
     void healthDefaultsToUnknownWhenServiceUnavailable() {
         LoggerHealthIndicator indicator = new LoggerHealthIndicator(() -> null);
 
-        org.springframework.boot.actuate.health.Health result = indicator.health();
+        org.springframework.boot.health.contributor.Health result = indicator.health();
 
         assertThat(result.getStatus()).isEqualTo(Status.UNKNOWN);
         assertThat(result.getDetails()).containsEntry("reason", "Argus LoggerService is unavailable");

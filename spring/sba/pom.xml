@@ -47,6 +47,12 @@
         </dependency>
 
         <dependency>
+            <groupId>net.microfalx.argus</groupId>
+            <artifactId>argus-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>de.codecentric</groupId>
             <artifactId>spring-boot-admin-starter-server</artifactId>
         </dependency>

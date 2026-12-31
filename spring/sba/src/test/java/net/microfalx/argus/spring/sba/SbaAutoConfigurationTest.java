@@ -9,11 +9,11 @@ import de.codecentric.boot.admin.server.services.InfoUpdater;
 import de.codecentric.boot.admin.server.web.InstancesController;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.client.RestTemplateAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.reactive.function.client.WebClientAutoConfiguration;
+import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.webclient.autoconfigure.WebClientAutoConfiguration;
 
 import java.time.Instant;
 import java.util.Map;
@@ -24,7 +24,7 @@ class SbaAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
-                    HttpMessageConvertersAutoConfiguration.class, RestTemplateAutoConfiguration.class,
+                    HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class,
                     WebClientAutoConfiguration.class, AdminServerAutoConfiguration.class, SbaAutoConfiguration.class,
                     InfoAutoConfiguration.class))
             .withUserConfiguration(AdminServerMarkerConfiguration.class);

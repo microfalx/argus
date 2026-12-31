@@ -2,6 +2,7 @@ package net.microfalx.argus.spring.sba;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 import de.codecentric.boot.admin.server.services.InstanceRegistry;
 import de.codecentric.boot.admin.server.web.AdminController;
 import de.codecentric.boot.admin.server.web.InstancesController;
@@ -27,8 +28,9 @@ public class ArgusInstancesController extends InstancesController {
     private final HealthEventCollector collector;
 
     public ArgusInstancesController(InstanceRegistry registry, InstanceEventStore eventStore,
+                                    HealthGroupsCache healthGroupsCache,
                                     HealthEventCollector collector) {
-        super(registry, eventStore);
+        super(registry, eventStore, healthGroupsCache);
         this.collector = collector;
     }
 

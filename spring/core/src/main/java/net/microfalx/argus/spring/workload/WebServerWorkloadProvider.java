@@ -2,8 +2,8 @@ package net.microfalx.argus.spring.workload;
 
 import net.microfalx.argus.api.Workload;
 import net.microfalx.argus.api.WorkloadProvider;
-import org.springframework.boot.web.embedded.jetty.JettyWebServer;
-import org.springframework.boot.web.embedded.tomcat.TomcatWebServer;
+import org.springframework.boot.jetty.JettyWebServer;
+import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.web.server.WebServer;
 
 import java.util.Collection;

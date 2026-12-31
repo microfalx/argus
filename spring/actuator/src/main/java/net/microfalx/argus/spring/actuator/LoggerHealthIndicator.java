@@ -4,8 +4,8 @@ import net.microfalx.argus.api.LoggerService;
 import net.microfalx.lang.RichText;
 import net.microfalx.metrics.statistics.Trend;
 import org.slf4j.event.Level;
-import org.springframework.boot.actuate.health.AbstractHealthIndicator;
-import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.health.contributor.AbstractHealthIndicator;
+import org.springframework.boot.health.contributor.Health;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
