@@ -290,12 +290,18 @@
   margin-left: 0.75rem;
 }
 
-/* SBA gives the instance URL a fixed 26.5rem column; let it shrink on narrower screens, or the badges push the
-   actions out of the panel. */
-@media (min-width: 768px) and (max-width: 1440px) {
-  .instance-item-information:has(~ .argus-workload-badge) {
+/* SBA gives the instance URL a fixed 26.5rem column; let it shrink when needed, or the badges push the actions out
+   of the panel. */
+@media (min-width: 768px) {
+  .instance-item-information:has(~ [class^='argus-']) {
     grid-template-columns: minmax(14rem, 26.5rem) 1fr;
   }
+}
+
+/* Hide SBA's "Open instance details" button (since 4.x): it takes the room of the badges, and clicking the row opens
+   the same page. */
+.instance-item a.btn:has(+ .application-list-item__header__actions) {
+  display: none;
 }
 
 .argus-pending-label {

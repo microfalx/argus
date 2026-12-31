@@ -1,7 +1,5 @@
 package net.microfalx.argus.spring.sba;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import de.codecentric.boot.admin.server.config.AdminServerAutoConfiguration;
 import de.codecentric.boot.admin.server.config.AdminServerMarkerConfiguration;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
@@ -14,6 +12,8 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.webclient.autoconfigure.WebClientAutoConfiguration;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.Map;
@@ -59,7 +59,7 @@ class SbaAutoConfigurationTest {
     @Test
     void healthEventsAreSerializedLikeInstanceEvents() {
         contextRunner.run(context -> {
-            ObjectMapper mapper = context.getBean(ObjectMapper.class);
+            JsonMapper mapper = context.getBean(JsonMapper.class);
             HealthInstanceEvent event = new HealthInstanceEvent(InstanceId.of("abc"), 1, HealthInstanceEvent.DEGRADED,
                     Instant.parse("2026-12-16T11:00:00Z"), "e1", Map.of("summary", "Service health degraded"));
 

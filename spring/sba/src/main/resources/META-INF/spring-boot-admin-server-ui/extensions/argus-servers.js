@@ -392,8 +392,8 @@
         );
       }
       content.push(
-        h('div', { class: 'shadow-sm border rounded break-inside-avoid mb-4' }, [
-          h('header', { class: 'rounded-t flex justify-between px-4 pt-5 pb-5 border-b sm:px-6 items-center bg-white' }, [
+        h('div', { class: 'shadow-sm border rounded border-gray-200 break-inside-avoid mb-4' }, [
+          h('header', { class: 'rounded-t flex justify-between px-4 py-2.5 border-b border-gray-200 items-center bg-white' }, [
             h('h3', { class: 'text-lg leading-6 font-medium text-gray-900 flex-1' }, [
               'Servers',
               h('sup', { class: 'argus-count' }, String(servers.length)),
