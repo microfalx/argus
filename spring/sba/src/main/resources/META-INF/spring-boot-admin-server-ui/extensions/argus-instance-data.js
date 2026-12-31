@@ -14,7 +14,7 @@
  * calls through SBA's own instance proxy (instance.axios, base URL "instances/{id}"), each only when the
  * instance exposes the endpoint:
  *
- *   GET actuator/health             health    - the components: "health" (score, reports, reportPath, ...),
+ *   GET actuator/health             health    - the components: "health" (score, trend, reports, reportPath, ...),
  *                                               and "logger" (log counts)
  *   GET actuator/info               info      - the "uptime" (startedAt, duration); SBA's own copy of the info
  *                                               has no duration (see ArgusInfoUpdater)
@@ -323,6 +323,10 @@
     isKnown: isKnown,
     // Argus "health" indicator.
     score: score,
+    // Where the score is heading, a Trend name (see argus-trend.js); null when not published (older applications).
+    trend: function (instanceOrId) {
+      return reportField(instanceOrId, 'trend');
+    },
     reportText: function (instanceOrId) {
       return reportField(instanceOrId, 'reportSummaryText');
     },

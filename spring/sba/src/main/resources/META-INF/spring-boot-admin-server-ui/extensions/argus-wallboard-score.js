@@ -1,7 +1,7 @@
 /*
  * Spring Boot Admin UI extension: overlays a Health pill onto the Wallboard hexagons and
  * onto the Applications list (service-level aggregate in the group title, per-instance value
- * next to each instance row), plus a "Health" action on each instance row that opens a dialog
+ * next to each instance row), each score followed by the glyph of its trend (see argus-trend.js), plus a "Health" action on each instance row that opens a dialog
  * with the instance health report (full report and worst items), and "Thread Dump" / "Memory Histogram" /
  * "VM Report" actions (when the instance exposes the "diagnostics" endpoint, see argus-diagnostics.js) which collect
  * one and show it in the same kind of dialog, and, last, a "Report" action which shows the HTML report of the
@@ -43,6 +43,10 @@
 
   function extractScore(instance) {
     return data().score(instance);
+  }
+
+  function extractTrend(instance) {
+    return data().trend(instance);
   }
 
   function extractReport(instance) {
@@ -182,6 +186,8 @@
       min: Math.min.apply(null, scores),
       max: Math.max.apply(null, scores),
       count: scores.length,
+      // The trend of the displayed score, so also the one of the worst instance.
+      trend: extractTrend(worst),
       report: tooltip(worst, scores.length > 1),
       reportInstanceId: hasReportView(worst) ? worst.id : null,
     };
@@ -734,9 +740,24 @@
     return LEVEL_CLASS[scoreLevel(score)];
   }
 
+  // The pill of a score: its value, colored by its range, and the glyph of its trend (nothing while not known).
+  function buildPill(score, trend) {
+    var pill = document.createElement('span');
+    pill.className = 'argus-health-pill ' + severityClass(score);
+    pill.textContent = format(score);
+    if (globalThis.ArgusTrend.isKnown(trend)) {
+      var glyph = document.createElement('span');
+      glyph.className = 'argus-health-trend';
+      glyph.textContent = globalThis.ArgusTrend.toText(trend);
+      glyph.title = globalThis.ArgusTrend.toDescription(trend);
+      pill.appendChild(glyph);
+    }
+    return pill;
+  }
+
   function signature(stats, variant) {
     var base = stats.count > 1 ? format(stats.min) + '|' + format(stats.avg) + '|' + format(stats.max) : format(stats.min);
-    return variant + '|' + base + '|' + (stats.report || '') + '|' + (stats.reportInstanceId || '');
+    return variant + '|' + base + '|' + (stats.trend || '') + '|' + (stats.report || '') + '|' + (stats.reportInstanceId || '');
   }
 
   function buildBadge(stats, variant) {
@@ -749,9 +770,7 @@
     label.textContent = 'Health';
     badge.appendChild(label);
 
-    var pill = document.createElement('span');
-    pill.className = 'argus-health-pill ' + severityClass(stats.min);
-    pill.textContent = format(stats.min);
+    var pill = buildPill(stats.min, stats.trend);
     // Applications list only (the wallboard hexagon already links to the instance): the
     // pill opens the Health Report tab of the instance the score comes from - for a
     // service, its lowest-scoring instance.
@@ -999,6 +1018,7 @@
       title: 'Health Report' + (found ? ' - ' + found.application.name : ''),
       name: instance ? instanceName(instance) : null,
       score: instance ? extractScore(instance) : null,
+      trend: instance ? extractTrend(instance) : null,
       reportHtml: instance ? extractReportHtml(instance) : null,
       summaryHtml: instance ? extractSummaryHtml(instance) : null,
       emptyMessage: 'No health report available for this instance.',
@@ -1007,7 +1027,7 @@
 
   /*
    * Opens the health report dialog. options: { title, name (heading of the report), subtitle (optional, below the
-   * heading), score (number or null), reportHtml, summaryHtml, emptyMessage (shown when there is no reportHtml) }.
+   * heading), score (number or null), trend (a Trend name, optional), reportHtml, summaryHtml, emptyMessage (shown when there is no reportHtml) }.
    * Both reports are rendered as HTML by Health on the monitored application: the full report (getReport) and the
    * summary of its worst items (getWorstItemsReport). Shared with argus-servers.js through globalThis.ArgusHealthDialog.
    */
@@ -1025,10 +1045,7 @@
     label.textContent = options.name || '';
     heading.appendChild(label);
     if (typeof options.score === 'number' && isFinite(options.score)) {
-      var pill = document.createElement('span');
-      pill.className = 'argus-health-pill ' + severityClass(options.score);
-      pill.textContent = format(options.score);
-      heading.appendChild(pill);
+      heading.appendChild(buildPill(options.score, options.trend));
     }
     section.appendChild(heading);
     if (options.subtitle) {
@@ -1412,6 +1429,7 @@
             avg: score,
             max: score,
             count: 1,
+            trend: extractTrend(instance),
             report: tooltip(instance, false),
             reportInstanceId: hasReportView(instance) ? instance.id : null,
           };

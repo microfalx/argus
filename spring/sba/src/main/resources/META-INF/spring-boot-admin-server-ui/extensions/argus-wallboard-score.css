@@ -22,6 +22,11 @@
   color: var(--color-red-700, #bf000f);
 }
 
+/* Glyph with the trend of the score (argus-trend.js), after the score within the pill. */
+.argus-health-trend {
+  margin-left: 0.3em;
+}
+
 /* Applications list: the pill opens the instance's Health Report tab. */
 .argus-health-pill--link {
   cursor: pointer;

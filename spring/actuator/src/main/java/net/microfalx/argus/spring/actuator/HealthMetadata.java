@@ -6,7 +6,7 @@ import lombok.ToString;
 import net.microfalx.argus.api.Health;
 import net.microfalx.lang.IdentityAware;
 import net.microfalx.lang.RichText;
-import net.microfalx.lang.StringUtils;
+import net.microfalx.metrics.statistics.Trend;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -21,6 +21,7 @@ public class HealthMetadata extends IdentityAware<String> {
     private Health.Type type;
     private Health.Severity severity;
     private float score;
+    private Trend trend;
     private ZonedDateTime createdAt;
     private ZonedDateTime modifiedAt;
     private String age;
@@ -40,6 +41,7 @@ public class HealthMetadata extends IdentityAware<String> {
         metadata.type = health.getType();
         metadata.severity = health.getSeverity();
         metadata.score = health.getScore();
+        metadata.trend = health.getTrend().getTrend();
         metadata.createdAt = health.getCreatedAt();
         metadata.modifiedAt = health.getModifiedAt();
         metadata.groups = health.getGroups().size();

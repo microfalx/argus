@@ -12,6 +12,18 @@ The Wallboard is SBA's fleet-wide, at-a-glance view (one hexagon per application
 health score there means an operator can spot a degraded application without opening it — the badge shows
 the worst instance score, plus the average/max when the application has more than one instance.
 
+Wherever a health score is shown (Wallboard, Applications list, Servers view, health report dialog), it is followed by
+its **trend** over the last 5 minutes, and hovering the glyph describes it:
+
+| Glyph | Trend |
+|-------|-------|
+| `⇈` / `↑` / `↗` | sharply improving / improving / slightly improving |
+| `→` / `↕` | stable / fluctuating |
+| `↘` / `↓` / `⇊` | slightly worsening / worsening / sharply worsening |
+
+There is no glyph while there are not enough scores to calculate a trend. When the score is the worst one across
+several instances, the trend belongs to that same instance.
+
 ![Spring Boot Admin wallboard with health badges](images/sba-wallboard-health-badges.png "SBA Wallboard view: application hexagons, each overlaid with an Argus Health badge (score pill, plus avg/max when the application has multiple instances)")
 
 ## Applications list

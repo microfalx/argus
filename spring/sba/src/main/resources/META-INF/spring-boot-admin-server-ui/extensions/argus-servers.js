@@ -6,7 +6,7 @@
  * Data comes from the "resource" actuator endpoint exposed by argus-spring-actuator (ResourceEndpoint), as
  * polled for every instance by argus-instance-data.js (through SBA's instance proxy): only its "server"
  * selector, the server the instance itself runs on. That entry carries the host metrics in its "data"
- * (cores, CPU, memory, swap, disk, load, uptime, ...) and its health (score, reportSummaryText).
+ * (cores, CPU, memory, swap, disk, load, uptime, ...) and its health (score, trend, reportSummaryText).
  *
  * Several instances usually run on the same server, each reporting it on its own: entries are grouped by
  * data.hostHostname (hostname or id as a fallback) and, per server, the entry with the lowest health score
@@ -150,10 +150,15 @@
   function healthCell(h, entry) {
     var score = scoreOf(entry);
     if (score === null) return h('td', '-');
-    var summary = entry.health && entry.health.reportSummaryText;
+    var summary = entry.health.reportSummaryText;
+    var trend = globalThis.ArgusTrend;
+    var known = trend.isKnown(entry.health.trend);
     return h(
       'td',
-      h('span', { class: 'argus-health-pill ' + scoreClass(score), title: summary && summary.trim() ? summary : 'No issues' }, score.toFixed(1)),
+      h('span', { class: 'argus-health-pill ' + scoreClass(score), title: summary && summary.trim() ? summary : 'No issues' }, [
+        score.toFixed(1),
+        known ? h('span', { class: 'argus-health-trend', title: trend.toDescription(entry.health.trend) }, trend.toText(entry.health.trend)) : null,
+      ]),
     );
   }
 
@@ -165,6 +170,7 @@
       name: server.key,
       subtitle: server.instances.length > 1 ? 'Lowest score, reported by ' + server.reporter : 'Reported by ' + server.reporter,
       score: scoreOf(server.entry),
+      trend: health.trend,
       reportHtml: health.reportHtml,
       summaryHtml: health.reportSummaryHtml,
       emptyMessage: 'No health report available for this server.',

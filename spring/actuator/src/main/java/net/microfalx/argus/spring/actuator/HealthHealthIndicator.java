@@ -89,6 +89,7 @@ public class HealthHealthIndicator extends AbstractHealthIndicator {
         details.put("type", healthMetadata.getType().name());
         details.put("severity", healthMetadata.getSeverity().name());
         details.put("score", healthMetadata.getScore());
+        details.put("trend", healthMetadata.getTrend().name());
         details.put("createdAt", healthMetadata.getCreatedAt());
         details.put("modifiedAt", healthMetadata.getModifiedAt());
         details.put("age", healthMetadata.getAge());

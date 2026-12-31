@@ -1,6 +1,7 @@
 package net.microfalx.argus.spring.sba;
 
 import de.codecentric.boot.admin.server.config.EnableAdminServer;
+import net.microfalx.metrics.statistics.Trend;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
@@ -49,7 +50,9 @@ public class SbaDebugApplication {
             String report = String.format("Debug\n   • Random\n      ▪ Score: %.1f", score);
             String reportHtml = String.format("Debug<br>&nbsp;&nbsp;&bull; Random<br>&nbsp;&nbsp;&nbsp;&nbsp;"
                     + "&#9642; Score: <b>%.1f</b>", score);
-            return Health.up().withDetail("score", score).withDetail("report", report)
+            Trend[] trends = Trend.values();
+            Trend trend = trends[ThreadLocalRandom.current().nextInt(trends.length)];
+            return Health.up().withDetail("score", score).withDetail("trend", trend.name()).withDetail("report", report)
                     .withDetail("reportHtml", reportHtml)
                     .withDetail("reportSummaryHtml", String.format("&#9679; Debug / Random / Score: <b>%.1f</b>", score))
                     // No real report page here; any local page enables the "Health Report" tab
