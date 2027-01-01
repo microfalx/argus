@@ -75,7 +75,8 @@ public class ProcessHealthContributor extends AbstractHealthContributor {
             cpuSummary.add(cpu);
             averageCpu = (float) cpuSummary.getMean();
         }
-        group.getGroup(CPU_GROUP).update(asPercentageItem(CPU_TOTAL, averageCpu));
+        group.getGroup(CPU_GROUP).update(asPercentageItem(CPU_TOTAL, averageCpu)
+                .withMinimumScore(Health.BAD));
     }
 
     private void updateMemory(Health.Group group, Process process) {
