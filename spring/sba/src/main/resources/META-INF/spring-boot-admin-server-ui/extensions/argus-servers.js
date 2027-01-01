@@ -116,7 +116,8 @@
       });
   }
 
-  // The glyph of a trend (argus-trend.js) after a value, preceded by a space; null for an unknown or missing trend.
+  // The glyph of a trend (argus-trend.js) after a value (usage or load, so lower is better), preceded by a space; null for
+  // an unknown or missing trend.
   function trendGlyph(h, name, trend) {
     var trends = globalThis.ArgusTrend;
     if (!trends.isKnown(trend)) return null;
@@ -124,8 +125,8 @@
       ' ',
       h(
         'span',
-        { class: trends.toClass(trend), title: name + ': ' + trends.toDescription(trend) },
-        trends.toText(trend),
+        { class: trends.toClass(trend), title: name + ': ' + trends.toDescription(trend, trends.LOWER_IS_BETTER) },
+        trends.toText(trend, trends.LOWER_IS_BETTER),
       ),
     ];
   }
@@ -179,7 +180,13 @@
       'td',
       h('span', { class: 'argus-health-pill ' + scoreClass(score), title: summary && summary.trim() ? summary : 'No issues' }, [
         score.toFixed(1),
-        known ? h('span', { class: 'argus-health-trend', title: trend.toDescription(entry.health.trend) }, trend.toText(entry.health.trend)) : null,
+        known
+          ? h(
+              'span',
+              { class: 'argus-health-trend', title: trend.toDescription(entry.health.trend, trend.HIGHER_IS_BETTER) },
+              trend.toText(entry.health.trend, trend.HIGHER_IS_BETTER),
+            )
+          : null,
       ]),
     );
   }

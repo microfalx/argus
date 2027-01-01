@@ -769,8 +769,8 @@
     if (globalThis.ArgusTrend.isKnown(trend)) {
       var glyph = document.createElement('span');
       glyph.className = 'argus-health-trend';
-      glyph.textContent = globalThis.ArgusTrend.toText(trend);
-      glyph.title = globalThis.ArgusTrend.toDescription(trend);
+      glyph.textContent = globalThis.ArgusTrend.toText(trend, globalThis.ArgusTrend.HIGHER_IS_BETTER);
+      glyph.title = globalThis.ArgusTrend.toDescription(trend, globalThis.ArgusTrend.HIGHER_IS_BETTER);
       pill.appendChild(glyph);
     }
     return pill;
@@ -834,13 +834,13 @@
     }
   }
 
-  // The glyph of a trend, shown after a log count or a memory usage; null for an unknown trend.
+  // The glyph of a trend, shown after a log count or a memory usage (lower is better); null for an unknown trend.
   function buildTrendGlyph(name, trend) {
     if (!globalThis.ArgusTrend.isKnown(trend)) return null;
     var glyph = document.createElement('span');
     glyph.className = globalThis.ArgusTrend.toClass(trend);
-    glyph.textContent = globalThis.ArgusTrend.toText(trend);
-    glyph.title = name + ': ' + globalThis.ArgusTrend.toDescription(trend);
+    glyph.textContent = globalThis.ArgusTrend.toText(trend, globalThis.ArgusTrend.LOWER_IS_BETTER);
+    glyph.title = name + ': ' + globalThis.ArgusTrend.toDescription(trend, globalThis.ArgusTrend.LOWER_IS_BETTER);
     return glyph;
   }
 

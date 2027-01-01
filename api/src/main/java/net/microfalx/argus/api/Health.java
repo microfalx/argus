@@ -4,9 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.ToString;
 import net.microfalx.lang.*;
+import net.microfalx.metrics.statistics.Direction;
 import net.microfalx.metrics.statistics.MutableStatisticalSummary;
 import net.microfalx.metrics.statistics.TimeWindowStatisticalSummary;
 import net.microfalx.metrics.statistics.Trend;
+import net.microfalx.metrics.statistics.TrendIndicator;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 
 import java.io.Serial;
@@ -1123,10 +1125,14 @@ public final class Health extends IdentityAware<String> implements Timestampable
         private RichText toRichText(String path, Trend scoreTrend) {
             String name = StringUtils.isNotEmpty(path) ? path + "/" + getName() : getName();
             RichText text = RichText.create().a(name).a(": ").a(scoreToRichText(getScore()));
-            if (scoreTrend != Trend.UNKNOWN) text.a(" ").a(scoreTrend.toText());
+            if (scoreTrend != Trend.UNKNOWN) text.a(" ").a(toIndicator(scoreTrend).toText());
             String description = getDescription();
             if (description != null && !description.isEmpty()) text.a(" (").a(description).a(")");
             return text;
+        }
+
+        private static TrendIndicator toIndicator(Trend scoreTrend) {
+            return new TrendIndicator(scoreTrend, Direction.HIGHER_IS_BETTER);
         }
 
         private Trend getScoreTrend() {
@@ -1512,7 +1518,8 @@ public final class Health extends IdentityAware<String> implements Timestampable
             List<String> entries = new ArrayList<>();
             for (Trend trend : trends) {
                 if (trend == Trend.UNKNOWN) continue;
-                entries.add(trend.toText() + " " + trend.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+                TrendIndicator indicator = Item.toIndicator(trend);
+                entries.add(indicator.toText() + " " + indicator.toDescription().toLowerCase(Locale.ROOT));
             }
             if (hasLowest) entries.add(LOWEST_GLYPH + " lowest score");
             if (entries.isEmpty()) return;

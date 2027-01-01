@@ -286,7 +286,7 @@ class HealthTest {
         health.update("Database", "Latency", 8f).setTrend(createTrend(8, 8, 8, 8, 8));
         health.update("Database", "Pool", 9f).setTrend(createTrend(9, 9));
 
-        String legend = "Legend: ⇊ sharply worsening, → stable, ⚑ lowest score";
+        String legend = "Legend: ⇊ sharply falling (worsening), → stable, ⚑ lowest score";
         assertThat(health.getReport()).endsWith("\n\n" + legend);
         assertThat(health.getReport(RichText.Format.HTML)).contains("<br><br>").contains(legend);
     }

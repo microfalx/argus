@@ -7,6 +7,7 @@ import net.microfalx.argus.api.Resource;
 import net.microfalx.lang.*;
 import net.microfalx.metrics.Metrics;
 import net.microfalx.metrics.statistics.Trend;
+import net.microfalx.metrics.statistics.TrendIndicator;
 import net.microfalx.metrics.statistics.TrendStatisticalSummary;
 import net.microfalx.resource.ClassPathResource;
 import net.microfalx.service.api.Service;
@@ -261,8 +262,8 @@ public class ReportHelper {
 
     public String getTrendGlyph(TrendStatisticalSummary summary) {
         if (summary == null) return EMPTY_STRING;
-        if (DEMO_TRENDS) return getDemoTrend().toHtml();
-        return summary.getTrend().toHtml();
+        if (DEMO_TRENDS) return new TrendIndicator(getDemoTrend(), summary.getDirection()).toHtml();
+        return summary.getTrendIndicator().toHtml();
     }
 
     public Collection<Health.Group> getReportGroups(Health health, boolean all) {
