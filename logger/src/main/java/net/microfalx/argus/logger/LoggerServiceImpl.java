@@ -64,9 +64,9 @@ public class LoggerServiceImpl extends AbstractService implements LoggerService,
             .setDirection(Direction.LOWER_IS_BETTER);
     private final LoggerTrends errorTrends = new LoggerTrends();
 
-    private volatile Collection<LoggerListener> listeners = Collections.emptyList();
-    private final Collection<LoggerListener> registeredListeners = new CopyOnWriteArraySet<>();
-    private final Collection<LoggerListener> classPathListeners = new CopyOnWriteArraySet<>();
+    @SizeOf private volatile Collection<LoggerListener> listeners = Collections.emptyList();
+    @SizeOf private final Collection<LoggerListener> registeredListeners = new CopyOnWriteArraySet<>();
+    @SizeOf private final Collection<LoggerListener> classPathListeners = new CopyOnWriteArraySet<>();
     private final AtomicBoolean lazyResumed = new AtomicBoolean();
 
     private volatile boolean lazy;
