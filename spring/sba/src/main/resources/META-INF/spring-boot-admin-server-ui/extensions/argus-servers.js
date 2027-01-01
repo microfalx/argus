@@ -116,17 +116,15 @@
       });
   }
 
-  // The glyph of a trend (argus-trend.js) after a value, preceded by a space. Like in the Applications list, only when
-  // the value is going somewhere: null for a stable, fluctuating, unknown or missing trend.
+  // The glyph of a trend (argus-trend.js) after a value, preceded by a space; null for an unknown or missing trend.
   function trendGlyph(h, name, trend) {
     var trends = globalThis.ArgusTrend;
-    var worsening = trends.isWorsening(trend);
-    if (!worsening && !trends.isImproving(trend)) return null;
+    if (!trends.isKnown(trend)) return null;
     return [
       ' ',
       h(
         'span',
-        { class: 'argus-trend argus-trend--' + (worsening ? 'worsening' : 'improving'), title: name + ': ' + trends.toDescription(trend) },
+        { class: trends.toClass(trend), title: name + ': ' + trends.toDescription(trend) },
         trends.toText(trend),
       ),
     ];

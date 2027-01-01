@@ -55,7 +55,8 @@ yet, and hovering an arrow describes it. An application group title shows the tr
 count in that window.
 
 Each instance row also shows the used and maximum memory of the **Eden** and **Tenured** pools of its JVM. The usage is
-followed by the same arrow when it has a clear trend over the last 5 minutes: red when it grows, green when it shrinks.
+followed by the glyph of its trend over the last 5 minutes: red when it grows, green when it shrinks, gray when it is
+stable or fluctuating. Nothing is shown while the trend is not known yet.
 
 ![Warnings/Errors counters tooltip](images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")
 
@@ -113,9 +114,10 @@ that instance only, as the **Issues** and **Alerts** tabs of its Health section.
 ## Servers view
 
 The **Servers** view, in the top navigation bar, has a row per server (host) the monitored instances run on, with its
-CPU, memory, swap, disk, load and health. The CPU, memory, disk and load values are followed by an arrow when they have
-a clear trend over the last 5 minutes: red when the usage grows, green when it shrinks. Hovering an arrow describes it.
-An arrow is missing when the application does not publish that trend.
+CPU, memory, swap, disk, load and health. The CPU, memory, disk and load values are followed by the glyph of
+their trend over the last 5 minutes: red when the usage grows, green when it shrinks, gray when it is stable or
+fluctuating. Hovering a glyph describes it. A glyph is missing when the trend is not known yet or the application does
+not publish it.
 
 ## Health events in the Journal
 

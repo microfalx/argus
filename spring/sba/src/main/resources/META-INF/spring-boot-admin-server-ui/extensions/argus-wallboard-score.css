@@ -134,6 +134,11 @@
   color: var(--color-green-700, #008138);
 }
 
+/* Stable or fluctuating: the color of the value, toned down. */
+.argus-trend--neutral {
+  opacity: 0.6;
+}
+
 .argus-logs-row + .argus-logs-row > * {
   border-top: 1px solid #e3e5e9;
   padding-top: 0.1rem;

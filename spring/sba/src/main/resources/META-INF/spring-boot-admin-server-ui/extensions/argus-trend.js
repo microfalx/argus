@@ -42,6 +42,10 @@
     isImproving: function (trend) {
       return /IMPROVING$/.test(trend) && this.isKnown(trend);
     },
+    // The CSS classes (argus-wallboard-score.css) of the glyph shown after a metric, colored by where the trend is going.
+    toClass: function (trend) {
+      return 'argus-trend argus-trend--' + (this.isWorsening(trend) ? 'worsening' : this.isImproving(trend) ? 'improving' : 'neutral');
+    },
     toText: function (trend) {
       return resolve(trend).text;
     },

@@ -834,24 +834,25 @@
     }
   }
 
-  // The glyph of a trend, shown after a log count or a memory usage. There is little space, so only when the value is
-  // going somewhere: null for a stable, fluctuating or unknown trend.
+  // The glyph of a trend, shown after a log count or a memory usage; null for an unknown trend.
   function buildTrendGlyph(name, trend) {
-    var worsening = globalThis.ArgusTrend.isWorsening(trend);
-    if (!worsening && !globalThis.ArgusTrend.isImproving(trend)) return null;
+    if (!globalThis.ArgusTrend.isKnown(trend)) return null;
     var glyph = document.createElement('span');
-    glyph.className = 'argus-trend argus-trend--' + (worsening ? 'worsening' : 'improving');
+    glyph.className = globalThis.ArgusTrend.toClass(trend);
     glyph.textContent = globalThis.ArgusTrend.toText(trend);
     glyph.title = name + ': ' + globalThis.ArgusTrend.toDescription(trend);
     return glyph;
   }
 
-  // The trend of each window goes after its count.
+  // The trend of each window goes after its count. There is little space for the counts, so, unlike the other metrics,
+  // only when the count is going somewhere: nothing for a stable or fluctuating trend.
   function appendLogTrends(value, windows, trends) {
     var counts = Array.prototype.slice.call(value.children);
     if (counts.length !== windows.length) return;
     counts.forEach(function (count, index) {
-      var glyph = buildTrendGlyph(windows[index], trends[index]);
+      var trend = trends[index];
+      if (!globalThis.ArgusTrend.isWorsening(trend) && !globalThis.ArgusTrend.isImproving(trend)) return;
+      var glyph = buildTrendGlyph(windows[index], trend);
       if (glyph) count.after(glyph);
     });
   }
