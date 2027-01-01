@@ -17,6 +17,21 @@
 
     <style>
 
+        /* Same cursor for everything which has a tooltip (Bootstrap moves the title to a data attribute) */
+        [title]:not([title=""]),
+        [data-bs-original-title]:not([data-bs-original-title=""]) {
+            cursor: help !important;
+        }
+
+        /* Clickable and with a tooltip: a hand with a question mark (CSS has no such cursor), or the plain hand where SVG
+           cursors are not supported */
+        :is(a[href], button, [role="button"], [role="link"], .dt-orderable-asc, .dt-orderable-desc):not(:disabled)[title]:not([title=""]),
+        :is(a[href], button, [role="button"], [role="link"], .dt-orderable-asc, .dt-orderable-desc):not(:disabled)[data-bs-original-title]:not([data-bs-original-title=""]),
+        :is(a[href], button, [role="button"], [role="link"], .dt-orderable-asc, .dt-orderable-desc):not(:disabled) [title]:not([title=""]),
+        :is(a[href], button, [role="button"], [role="link"], .dt-orderable-asc, .dt-orderable-desc):not(:disabled) [data-bs-original-title]:not([data-bs-original-title=""]) {
+            cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25' viewBox='0 0 32 32'%3E%3Cpath d='M7 3.5a2 2 0 0 1 4 0V11a1.7 1.7 0 0 1 3.3.4 1.7 1.7 0 0 1 3.2.7 1.6 1.6 0 0 1 3 .9V18c0 4-2 7-6 7h-2c-2.5 0-4-1-5.3-3L3.3 16.5c-1-1.7 1-3.2 2.4-1.9L7 16z' fill='%23fff' stroke='%23000' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M11 11v4M14.3 11.5V15M17.5 12.3V15' stroke='%23000' stroke-linecap='round'/%3E%3Cg transform='translate(4.3 5.6) scale(.8)' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23.5 20.5a3 3 0 1 1 4.3 2.7c-1 .5-1.3 1-1.3 2M26.5 28v.1' stroke='%23000' stroke-width='4.5'/%3E%3Cpath d='M23.5 20.5a3 3 0 1 1 4.3 2.7c-1 .5-1.3 1-1.3 2M26.5 28v.1' stroke='%23fff' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E") 7 1, pointer !important;
+        }
+
         .card-title {
             font-size: 1.3rem;
         }
