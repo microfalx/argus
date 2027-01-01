@@ -283,19 +283,17 @@ public class DiagnosticsService extends AbstractService {
         boolean outOfMemory = ExceptionUtils.contains(throwable, OutOfMemoryError.class);
         boolean shouldTerminate = outOfMemory && outOfMemoryCounter.get() >= OUT_OF_MEMORY_THRESHOLD;
         try {
+            Issue issue;
             if (outOfMemory) {
-                Issue.create(Issue.Type.STABILITY, "OOM in thread '" + thread.getName() + "'")
-                        .withDescription(ExceptionUtils.getRootCauseDescription(throwable))
-                        .withAttribute("exception", throwable.getClass().getName())
-                        .withSeverity(Issue.Severity.CRITICAL)
-                        .register();
+                issue = Issue.create(Issue.Type.STABILITY, "OOM in thread '" + thread.getName() + "'");
+
             } else {
-                Issue.create(Issue.Type.STABILITY, "Uncaught exception in thread '" + thread.getName() + "'")
-                        .withDescription(ExceptionUtils.getRootCauseDescription(throwable))
-                        .withAttribute("exception", throwable.getClass().getName())
-                        .withSeverity(Issue.Severity.CRITICAL)
-                        .register();
+                issue = Issue.create(Issue.Type.STABILITY, "Uncaught exception in thread '" + thread.getName() + "'");
             }
+            issue.withDescription(ExceptionUtils.getRootCauseDescription(throwable))
+                    .withAttribute("exception", throwable.getClass().getName())
+                    .withSeverity(Issue.Severity.CRITICAL)
+                    .register();
             if (shouldTerminate) {
                 LOGGER.atError().setCause(throwable)
                         .log("Terminating due to " + throwable + " in thread '" + thread.getName() + "'");
