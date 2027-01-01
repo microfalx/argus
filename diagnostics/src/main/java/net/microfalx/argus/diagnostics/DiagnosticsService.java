@@ -1,11 +1,9 @@
 package net.microfalx.argus.diagnostics;
 
 import lombok.extern.slf4j.Slf4j;
-import net.microfalx.argus.api.Health;
-import net.microfalx.argus.api.HealthListener;
-import net.microfalx.argus.api.HealthService;
-import net.microfalx.argus.api.Thresholds;
+import net.microfalx.argus.api.*;
 import net.microfalx.argus.core.AbstractService;
+import net.microfalx.lang.ExceptionUtils;
 import net.microfalx.lang.JvmUtils;
 import net.microfalx.lang.RichText;
 import net.microfalx.lang.TimeUtils;
@@ -20,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -43,6 +42,11 @@ public class DiagnosticsService extends AbstractService {
     private static final String PROCESS_MEMORY_THRESHOLDS_PREFIX = "process.memory.";
     private static final String PROCESS_CPU_THRESHOLDS_PREFIX = "process.cpu.";
     private static final long UNHEALTHY_QUIET_TIME = TimeUtils.FIVE_MINUTE;
+    /**
+     * The exit code used by the JVM when <code>-XX:+ExitOnOutOfMemoryError</code> terminates the process.
+     */
+    private static final int OUT_OF_MEMORY_EXIT_CODE = 3;
+    private static final int OUT_OF_MEMORY_THRESHOLD = 3;
 
     private volatile Store<Diagnostics, String> store;
     private Resource diagnostics;
@@ -51,6 +55,8 @@ public class DiagnosticsService extends AbstractService {
     private final AtomicBoolean flightRecordingInProgress = new AtomicBoolean();
     private final AtomicBoolean vmReportInProgress = new AtomicBoolean();
     private final HealthListener healthListener = new HealthListenerImpl();
+    private final AtomicInteger outOfMemoryCounter = new AtomicInteger();
+    private Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
 
     public static DiagnosticsService getInstance() {
         return Service.lookup(DiagnosticsService.class);
@@ -179,7 +185,7 @@ public class DiagnosticsService extends AbstractService {
 
     @Override
     public void initialize(Object... context) {
-
+        initializeUncaughtExceptionHandler();
     }
 
     @Override
@@ -258,6 +264,58 @@ public class DiagnosticsService extends AbstractService {
                     return thresholds != null && isNotEmpty(thresholds.getId())
                             && thresholds.getId().startsWith(thresholdsPrefix);
                 }).toList();
+    }
+
+    /**
+     * Terminates the process when an {@link OutOfMemoryError} is not handled by the thread which raised it.
+     * <p>
+     * <code>-XX:+ExitOnOutOfMemoryError</code> only covers errors raised by the VM. The ones raised from Java code
+     * (direct buffer memory, for example) only kill the current thread, and the process would report a successful exit
+     * once the remaining threads complete.
+     * <p>
+     * The process is halted, like the JVM does, because shutdown hooks are not guaranteed to complete at this point.
+     *
+     * @param thread    the thread which failed
+     * @param throwable the failure
+     */
+    private void handleUncaughtException(Thread thread, Throwable throwable) {
+        outOfMemoryCounter.incrementAndGet();
+        boolean outOfMemory = ExceptionUtils.contains(throwable, OutOfMemoryError.class);
+        boolean shouldTerminate = outOfMemory && outOfMemoryCounter.get() >= OUT_OF_MEMORY_THRESHOLD;
+        try {
+            if (outOfMemory) {
+                Issue.create(Issue.Type.STABILITY, "OOM in thread '" + thread.getName() + "'")
+                        .withDescription(ExceptionUtils.getRootCauseDescription(throwable))
+                        .withAttribute("exception", throwable.getClass().getName())
+                        .withSeverity(Issue.Severity.CRITICAL)
+                        .register();
+            } else {
+                Issue.create(Issue.Type.STABILITY, "Uncaught exception in thread '" + thread.getName() + "'")
+                        .withDescription(ExceptionUtils.getRootCauseDescription(throwable))
+                        .withAttribute("exception", throwable.getClass().getName())
+                        .withSeverity(Issue.Severity.CRITICAL)
+                        .register();
+            }
+            if (shouldTerminate) {
+                LOGGER.atError().setCause(throwable)
+                        .log("Terminating due to " + throwable + " in thread '" + thread.getName() + "'");
+            } else {
+                LOGGER.atError().setCause(throwable)
+                        .log("Uncaught exception in thread '" + thread.getName() + "'");
+            }
+            if (uncaughtExceptionHandler != null) {
+                uncaughtExceptionHandler.uncaughtException(thread, throwable);
+            }
+        } catch (Throwable e) {
+            // the exit code must be reported even if there is not enough memory to report the failure
+        } finally {
+            if (shouldTerminate) Runtime.getRuntime().halt(OUT_OF_MEMORY_EXIT_CODE);
+        }
+    }
+
+    private void initializeUncaughtExceptionHandler() {
+        uncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(this::handleUncaughtException);
     }
 
     private static String getName(String cause, net.microfalx.argus.api.Resource resource, List<Health.Item> items) {
