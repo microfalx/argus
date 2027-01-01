@@ -128,6 +128,10 @@
     </th:block>
     <h3 th:replace="~{fragments/utils :: h3_count('Services', ${services.size()})}"></h3>
     <div th:replace="~{fragments/service :: list(false)}"></div>
+    <th:block th:if="${workloads.size()}">
+        <h3 th:replace="~{fragments/utils :: h3_count('Workloads', ${workloads.size()})}"></h3>
+        <div th:replace="~{fragments/workload :: list(false)}"></div>
+    </th:block>
     <div th:replace="~{summary :: render-environment}" ></div>
 </div>
 

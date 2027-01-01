@@ -197,7 +197,7 @@ acknowledged state) the log events were aggregated into.
 
 > These screenshots are only examples, cropped from a much larger report. The tab embeds the complete HTML
 > report described in [HTML report](../README.md#html-report), so every fragment is available there: Summary, Health,
-> Services, Meters, Performance, Tasks, Diagnostics, Logger and Environment. You can move between them with the icon bar on
+> Services, Meters, Performance, Tasks, Workloads, Diagnostics, Logger and Environment. You can move between them with the icon bar on
 > the left. The resource cards depend on what the instance registers, so an application with a cache, broker
 > or other dependency gets a card for each one, next to the `Service`, `Server` and `Database` cards shown
 > here.

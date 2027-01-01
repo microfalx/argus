@@ -1,0 +1,68 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="list(details)">
+    <table class="table table-hover datatable">
+        <thead class="table-light">
+        <tr>
+            <th scope="col" rowspan="2">Name</th>
+            <th scope="col" rowspan="2">Type</th>
+            <th scope="col" colspan="5" class="text-center">Now</th>
+            <th scope="col" colspan="6" class="text-center" th:text="|Last ${helper.formatDuration(workloadWindow)}|"></th>
+            <th:block th:if="${details}">
+            <th scope="col" colspan="3" class="text-center">Since Startup</th>
+            <th scope="col" rowspan="2">Info</th>
+            </th:block>
+        </tr>
+        <tr>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work being processed">Active</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Maximum number of units of work which can be processed at the same time">Max Active</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work which started, but wait for something else to continue">Waiting</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work which did not start, since there is no room to process them">Queued</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Maximum number of units of work which can be queued">Queue Capacity</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Average number of active units of work">Active</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Average number of waiting units of work">Waiting</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Average number of queued units of work">Queued</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work completed successfully">Completed</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work which failed">Failed</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Number of units of work refused">Rejected</th>
+            <th:block th:if="${details}">
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Total number of units of work completed successfully">Completed</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Total number of units of work which failed">Failed</th>
+            <th scope="col" class="text-end" data-toggle="tooltip" title="Total number of units of work refused">Rejected</th>
+            </th:block>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="workload : ${workloads}">
+            <td><span th:text="${workload.name}"></span></td>
+            <td><span th:text="${helper.toLabel(workload.type)}"></span></td>
+            <td class="text-end" th:text="${workload.active != null ? helper.formatNumber(workload.active) : '-'}"></td>
+            <td class="text-end" th:text="${workload.maxActive != null ? helper.formatNumber(workload.maxActive) : '-'}"></td>
+            <td class="text-end" th:text="${workload.waiting != null ? helper.formatNumber(workload.waiting) : '-'}"></td>
+            <td class="text-end" th:text="${workload.queued != null ? helper.formatNumber(workload.queued) : '-'}"></td>
+            <td class="text-end" th:text="${workload.queueCapacity != null ? helper.formatNumber(workload.queueCapacity) : '-'}"></td>
+            <td class="text-end" th:text="${workload.averageActive != null ? helper.formatNumber(workload.averageActive) : '-'}"></td>
+            <td class="text-end" th:text="${workload.averageWaiting != null ? helper.formatNumber(workload.averageWaiting) : '-'}"></td>
+            <td class="text-end" th:text="${workload.averageQueued != null ? helper.formatNumber(workload.averageQueued) : '-'}"></td>
+            <td class="text-end" th:text="${workload.recentCompleted != null ? helper.formatNumber(workload.recentCompleted) : '-'}"></td>
+            <td class="text-end" th:text="${workload.recentFailed != null ? helper.formatNumber(workload.recentFailed) : '-'}"></td>
+            <td class="text-end" th:text="${workload.recentRejected != null ? helper.formatNumber(workload.recentRejected) : '-'}"></td>
+            <th:block th:if="${details}">
+            <td class="text-end" th:text="${workload.completed != null ? helper.formatNumber(workload.completed) : '-'}"></td>
+            <td class="text-end" th:text="${workload.failed != null ? helper.formatNumber(workload.failed) : '-'}"></td>
+            <td class="text-end" th:text="${workload.rejected != null ? helper.formatNumber(workload.rejected) : '-'}"></td>
+            <td>
+                <span data-toggle="tooltip" th:title="${workload.tooltip}">
+                    <i class="fa-solid fa-circle-info"></i>
+                </span>
+            </td>
+            </th:block>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+</body>
+</html>

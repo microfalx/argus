@@ -610,11 +610,11 @@ encrypted into a zip before being sent.
 > each fragment renders, and every score, metric and log entry shown is randomly generated rather than
 > pulled from a real, running system.
 
-![Argus HTML report overview](docs/images/report-overview.png "Full HTML report open in a browser: left-hand fragment navigation (Summary, Health, Services, Meters, Performance, Tasks, Diagnostics, Logger, Environment) with the Summary fragment selected")
+![Argus HTML report overview](docs/images/report-overview.png "Full HTML report open in a browser: left-hand fragment navigation (Summary, Health, Services, Meters, Performance, Tasks, Workloads, Diagnostics, Logger, Environment) with the Summary fragment selected")
 
 Current sections, in display order:
 
-1. **Summary** — headline numbers for the reporting interval, which includes the summary of the health, the health degradations, Issue Types, Pending Alerts and the state of the application services.
+1. **Summary** — headline numbers for the reporting interval, which includes the summary of the health, the health degradations, Issue Types, Pending Alerts and the state of the application services and workloads.
 
    ![Report – Summary fragment](docs/images/report-section-summary.png "The report's Summary fragment: headline counters for the reporting interval (issues by severity, resource/service counts, ...)")
 
@@ -661,20 +661,24 @@ Current sections, in display order:
 
    ![Report – Tasks fragment](docs/images/report-section-tasks.png "The report's Tasks fragment: scheduled/background task status")
 
-7. **Diagnostics** — diagnostics collected during the interval (flight recordings, histograms, dumps, VM
+7. **Workloads** — the work performed by the service (web requests, jobs, messages): what is in flight now, the
+   last 5 minutes (averages for the work in flight, counts for the finished work) and the totals since startup. A
+   `-` means the metric is not available (or not sampled yet).
+
+8. **Diagnostics** — diagnostics collected during the interval (flight recordings, histograms, dumps, VM
    reports, ...), grouped by type, each with its status, the reason it was collected, and its content or text
    summary. See [Self-diagnostics](#self-diagnostics).
 
    <!-- TODO: add screenshot docs/images/report-section-diagnostics.png -->
    ![Report – Diagnostics fragment](docs/images/report-section-diagnostics.png "The report's Diagnostics fragment: diagnostics collected during the reporting interval, grouped by type, with status, reason and an expandable summary")
 
-8. **Logger** — captured log events and alerts.
+9. **Logger** — captured log events and alerts.
 
    ![Report – Logger fragment](docs/images/report-section-logger.png "The report's Logger fragment: captured log events and alerts (with severity and occurrence count)")
 
-9. **Environment** — environment/system information.
+10. **Environment** — environment/system information.
 
-   ![Report – Environment fragment](docs/images/report-section-environment.png "The report's Environment fragment: environment/system information (JVM, OS, application build info)")
+    ![Report – Environment fragment](docs/images/report-section-environment.png "The report's Environment fragment: environment/system information (JVM, OS, application build info)")
 
 ## Spring Boot integration
 
