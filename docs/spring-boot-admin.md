@@ -55,8 +55,10 @@ events). As everywhere else, the arrow shows where the value is going and the co
 Nothing is shown when the trend is stable, fluctuating or not known yet, and hovering an arrow describes it. An
 application group title shows the trend of the instance with the highest count in that window.
 
-Each instance row also shows the used and maximum memory of the **Eden** and **Tenured** pools of its JVM. The usage is
-followed by the glyph of its trend over the last 5 minutes: a red up arrow when it grows, a green down arrow when it
+Each instance row also shows the used and maximum memory of the **Tenured** pool of its JVM and, under it, the
+**Resident** memory: all the memory the process holds (heap, metaspace, threads, buffers, etc) out of the maximum memory
+available to it, which is the container limit or, without one, the physical memory of the server. Resident is not shown
+for applications with an older Argus, which do not publish that maximum. Each usage is followed by the glyph of its trend over the last 5 minutes: a red up arrow when it grows, a green down arrow when it
 shrinks, gray when it is stable or fluctuating. Nothing is shown while the trend is not known yet.
 
 ![Warnings/Errors counters tooltip](images/sba-applications-health-badges-logger-tooltip.png "Instance row in the SBA Applications list: Warnings 12/1/13/13 and Errors 0/0/2/2, colored per window, with the tooltip 'Counts for: startup/5m/1h/24h'")

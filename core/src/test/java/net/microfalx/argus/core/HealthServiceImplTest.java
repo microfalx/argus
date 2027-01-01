@@ -296,6 +296,9 @@ class HealthServiceImplTest {
         VirtualMachine virtualMachine = (VirtualMachine) healthService.getResource(Resource.Type.SERVICE).getData();
         assertNotEquals(Trend.UNKNOWN, virtualMachine.getEdenMemoryPool().getUsedTrend());
         assertNotEquals(Trend.UNKNOWN, virtualMachine.getTenuredMemoryPool().getUsedTrend());
+        assertNotEquals(Trend.UNKNOWN, virtualMachine.getProcess().getMemoryResidentTrend());
+        assertTrue(virtualMachine.getProcess().getMemoryResident() > 0);
+        assertTrue(virtualMachine.getProcess().getMemoryMaximum() > 0);
         assertNull(virtualMachine.getThreadDump());
     }
 

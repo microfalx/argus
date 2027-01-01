@@ -351,22 +351,38 @@
     return null;
   }
 
-  var MEMORY_POOLS = [
-    { type: 'EDEN', label: 'Eden' },
-    { type: 'TENURED', label: 'Tenured' },
+  // The resident memory of the process out of the memory available to it (container limit or server memory); null when
+  // the application does not publish the limit (older Argus).
+  function residentMemory(data) {
+    var process = data && data.process;
+    if (!process || !isNumber(process.memoryResident) || process.memoryResident <= 0) return null;
+    if (!isNumber(process.memoryMaximum) || process.memoryMaximum <= 0) return null;
+    return { used: process.memoryResident, maximum: process.memoryMaximum, trend: process.memoryResidentTrend || null };
+  }
+
+  // The memory usages shown on an instance row, in display order.
+  var MEMORY_USAGES = [
+    {
+      id: 'tenured',
+      label: 'Tenured',
+      extract: function (data) {
+        return memoryPool(data, 'TENURED');
+      },
+    },
+    { id: 'resident', label: 'Resident', extract: residentMemory },
   ];
 
-  // Eden/Tenured usage of an instance (its own SERVICE resource, the VirtualMachine model with one entry per
-  // memory pool, with the Trend name of its usage); null while unknown (not polled yet, endpoint missing, stale).
+  // Tenured/Resident usage of an instance (its own SERVICE resource, the VirtualMachine model with its memory pools and
+  // process, with the Trend name of each usage); null while unknown (not polled yet, endpoint missing, stale).
   function extractMemory(instance) {
     var service = data().service(instance);
     if (!service) return null;
     var memory = {};
     var found = false;
-    MEMORY_POOLS.forEach(function (definition) {
-      var pool = memoryPool(service, definition.type);
-      memory[definition.type] = pool;
-      if (pool) found = true;
+    MEMORY_USAGES.forEach(function (definition) {
+      var usage = definition.extract(service);
+      memory[definition.id] = usage;
+      if (usage) found = true;
     });
     return found ? memory : null;
   }
@@ -385,10 +401,10 @@
     return (index === 0 || value >= 100 ? value.toFixed(0) : value.toFixed(1)) + ' ' + BYTE_UNITS[index];
   }
 
-  // "Eden: used / max" over a usage bar, styled like the Servers view (argus-usage in argus-servers.css).
-  function appendMemoryPool(badge, label, pool) {
-    if (!pool) return;
-    var percent = Math.max(0, Math.min(100, (pool.used / pool.maximum) * 100));
+  // "Tenured: used / max" over a usage bar, styled like the Servers view (argus-usage in argus-servers.css).
+  function appendMemoryUsage(badge, label, memory) {
+    if (!memory) return;
+    var percent = Math.max(0, Math.min(100, (memory.used / memory.maximum) * 100));
     var row = document.createElement('span');
     row.className = 'argus-memory-row';
     var labelEl = document.createElement('span');
@@ -398,12 +414,12 @@
 
     var value = document.createElement('span');
     value.className = 'argus-memory-value';
-    var title = [label + ': ' + percent.toFixed(1) + '% used', 'Used: ' + formatBytes(pool.used), 'Maximum: ' + formatBytes(pool.maximum)];
-    if (isNumber(pool.committed)) title.push('Committed: ' + formatBytes(pool.committed));
+    var title = [label + ': ' + percent.toFixed(1) + '% used', 'Used: ' + formatBytes(memory.used), 'Maximum: ' + formatBytes(memory.maximum)];
+    if (isNumber(memory.committed)) title.push('Committed: ' + formatBytes(memory.committed));
     value.title = title.join('\n');
     var text = document.createElement('span');
-    text.textContent = formatBytes(pool.used) + ' / ' + formatBytes(pool.maximum);
-    var glyph = buildTrendGlyph(label, pool.trend);
+    text.textContent = formatBytes(memory.used) + ' / ' + formatBytes(memory.maximum);
+    var glyph = buildTrendGlyph(label, memory.trend);
     if (glyph) text.append(' ', glyph);
     value.appendChild(text);
     var usage = document.createElement('span');
@@ -417,7 +433,7 @@
     badge.appendChild(row);
   }
 
-  // Eden/Tenured usage on an instance row, after its pending Issues/Alerts badge (if any) and before its logs
+  // Tenured/Resident usage on an instance row, after its pending Issues/Alerts badge (if any) and before its logs
   // and Health badges.
   function upsertMemoryBadge(info, memory) {
     var existing = info.parentNode.querySelector(':scope > .argus-memory-badge');
@@ -426,17 +442,17 @@
       return;
     }
 
-    var sig = MEMORY_POOLS.map(function (definition) {
-      var pool = memory[definition.type];
-      return pool ? pool.used + '/' + pool.maximum + '/' + pool.committed + '/' + pool.trend : '';
+    var sig = MEMORY_USAGES.map(function (definition) {
+      var usage = memory[definition.id];
+      return usage ? usage.used + '/' + usage.maximum + '/' + usage.committed + '/' + usage.trend : '';
     }).join('|');
     if (existing && existing.dataset.sig === sig) return;
 
     var badge = document.createElement('p');
     badge.className = 'argus-memory-badge is-muted';
     badge.dataset.sig = sig;
-    MEMORY_POOLS.forEach(function (definition) {
-      appendMemoryPool(badge, definition.label, memory[definition.type]);
+    MEMORY_USAGES.forEach(function (definition) {
+      appendMemoryUsage(badge, definition.label, memory[definition.id]);
     });
 
     if (existing) {

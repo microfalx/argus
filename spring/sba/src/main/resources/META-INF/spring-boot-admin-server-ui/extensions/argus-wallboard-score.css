@@ -170,7 +170,7 @@
   min-width: 0;
 }
 
-/* Per-instance row: JVM "Eden: used / max" over "Tenured: used / max", stacked and separated like the logs
+/* Per-instance row: JVM "Tenured: used / max" over "Resident: used / max", stacked and separated like the logs
    badge, with a thin usage bar right below each value; first after the instance info so a low score can be
    told apart from memory pressure. The bar reuses the argus-usage styles of the Servers view
    (argus-servers.css); here it is a span, so it is made a block. */

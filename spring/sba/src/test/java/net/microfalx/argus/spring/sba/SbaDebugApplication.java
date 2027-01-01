@@ -271,7 +271,7 @@ public class SbaDebugApplication {
     }
 
     // Stands in for argus-spring-actuator's ResourceEndpoint (same endpoint id and JSON shape, only the service with its
-    // Eden/Tenured memory pools and the server), so the memory usage of the Applications list and the Servers view can
+    // Tenured memory pool and process memory, and the server), so the memory usage of the Applications list and the Servers view can
     // be exercised.
     @Endpoint(id = "resource")
     static class FakeResourceEndpoint {
@@ -287,7 +287,14 @@ public class SbaDebugApplication {
             if ("server".equalsIgnoreCase(type)) return Map.of("id", "debug", "name", "Debug", "type", "SERVER", "data", fakeServer());
             if (!"service".equalsIgnoreCase(type)) return null;
             return Map.of("id", "1", "name", "Debug", "type", "SERVICE",
-                    "data", Map.of("memoryPools", List.of(fakePool("EDEN", 256), fakePool("TENURED", 1024))));
+                    "data", Map.of("memoryPools", List.of(fakePool("TENURED", 1024)), "process", fakeProcess(2048)));
+        }
+
+        private static Map<String, Object> fakeProcess(long megabytes) {
+            long maximum = megabytes * 1024 * 1024;
+            Trend[] trends = Trend.values();
+            return Map.of("memoryMaximum", maximum, "memoryResident", ThreadLocalRandom.current().nextLong(1, maximum),
+                    "memoryResidentTrend", trends[ThreadLocalRandom.current().nextInt(trends.length)].name());
         }
 
         private static Map<String, Object> fakeServer() {
