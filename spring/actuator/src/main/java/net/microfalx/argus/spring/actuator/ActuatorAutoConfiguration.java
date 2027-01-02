@@ -3,9 +3,12 @@ package net.microfalx.argus.spring.actuator;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.actuate.autoconfigure.info.ConditionalOnEnabledInfoContributor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.handler.MappedInterceptor;
 
 /**
@@ -80,6 +83,19 @@ public class ActuatorAutoConfiguration {
     @Bean
     public MappedInterceptor actuatorRequestInterceptor() {
         return new MappedInterceptor(new String[]{"/actuator/**"}, new ActuatorRequestInterceptor());
+    }
+
+    /**
+     * Separate from the endpoints, so the application can also use another JSON library.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(JsonMapperBuilderCustomizer.class)
+    static class JsonConfiguration {
+
+        @Bean
+        JsonMapperBuilderCustomizer argusEnumNameCustomizer() {
+            return builder -> builder.addModule(new EnumNameModule());
+        }
     }
 }
 
